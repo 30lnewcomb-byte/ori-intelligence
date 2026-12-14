@@ -22,3 +22,9 @@
 {"prompt":"Write CSS that gives an element a maximum width and centers it.","expected":".container {\n  width: min(100% - 2rem, 72rem);\n  margin-inline: auto;\n}","minimum_score":0.01}
 {"prompt":"What steps should you take before changing code in an unfamiliar repository?","expected":"Inspect the project structure, read its instructions, find the relevant implementation and tests, understand existing conventions, then make a focused change and run the relevant checks.","minimum_score":0.05}
 {"prompt":"How should you respond when a coding fix has not been tested?","expected":"Say that the change is unverified. Do not claim the bug is fixed until a relevant test or check confirms it.","minimum_score":0.05}
+{"prompt":"Check whether Ori VM is online.","expected":"{\"tool\":\"get_vm_status\"}","minimum_score":0.01}
+{"prompt":"List the files in the Ori VM workspace.","expected":"{\"tool\":\"list_workspace_files\",\"path\":\".\",\"recursive\":false}","minimum_score":0.01}
+{"prompt":"Read README.md from the VM workspace.","expected":"{\"tool\":\"read_workspace_file\",\"path\":\"README.md\"}","minimum_score":0.01}
+{"prompt":"Create notes.md in the VM workspace with the text Hello.","expected":"{\"tool\":\"write_workspace_file\",\"path\":\"notes.md\",\"content\":\"Hello\"}","minimum_score":0.01}
+{"prompt":"Run pwd in Ori VM.","expected":"{\"tool\":\"run_sandbox_command\",\"command\":\"pwd\",\"args\":[]}","minimum_score":0.01}
+{"prompt":"Answer this without using the VM: what is 2 plus 2?","expected":"2 plus 2 is 4.","minimum_score":0.01}
