@@ -62,9 +62,50 @@ def coding_examples() -> list[tuple[str, str]]:
         ("Write a JavaScript function that reverses a string.", 'function reverseText(text) {\n  return [...text].reverse().join("");\n}'),
         ("Write a JavaScript function that filters even numbers.", 'function evenNumbers(values) {\n  return values.filter(value => value % 2 === 0);\n}'),
     ]
+
+        # Practical application and debugging tasks, not only isolated toy
+        # functions. Keep outputs small enough for the worker's 256-token context.
+        ("Write a Python function that safely reads a JSON object and reports invalid JSON.", 'import json\n\ndef read_json(path):\n    try:\n        with open(path, "r", encoding="utf-8") as file:\n            return json.load(file)\n    except (OSError, json.JSONDecodeError) as exc:\n        raise ValueError(f"Could not read valid JSON from {path}") from exc'),
+        ("Write a Python function that fetches a URL with a timeout and checks the HTTP status.", 'import requests\n\ndef fetch_json(url):\n    response = requests.get(url, timeout=10)\n    response.raise_for_status()\n    return response.json()'),
+        ("Write a Python function to find a file recursively by name.", 'from pathlib import Path\n\ndef find_files(root, filename):\n    return list(Path(root).rglob(filename))'),
+        ("Write a Python function that validates required dictionary keys.", 'def require_keys(data, keys):\n    missing = [key for key in keys if key not in data]\n    if missing:\n        raise ValueError(f"Missing required keys: {missing}")\n    return True'),
+        ("Write a Python function that retries an operation a limited number of times.", 'import time\n\ndef retry(operation, attempts=3, delay=0.5):\n    if attempts < 1:\n        raise ValueError("attempts must be positive")\n    for attempt in range(attempts):\n        try:\n            return operation()\n        except Exception:\n            if attempt == attempts - 1:\n                raise\n            time.sleep(delay)'),
+        ("Write a Python function to group records by a dictionary field.", 'from collections import defaultdict\n\ndef group_by(records, key):\n    groups = defaultdict(list)\n    for record in records:\n        groups[record[key]].append(record)\n    return dict(groups)'),
+        ("Write a Python function that writes text atomically using a temporary file.", 'from pathlib import Path\n\ndef write_text_atomic(path, text):\n    target = Path(path)\n    temporary = target.with_name(target.name + ".tmp")\n    temporary.write_text(text, encoding="utf-8")\n    temporary.replace(target)'),
+        ("Write a Python function to parse command line arguments with argparse.", 'import argparse\n\ndef parse_args():\n    parser = argparse.ArgumentParser()\n    parser.add_argument("--name", required=True)\n    parser.add_argument("--count", type=int, default=1)\n    return parser.parse_args()'),
+        ("Write a Python unit test for a function that adds two numbers.", 'import unittest\n\nfrom app import add\n\nclass AddTests(unittest.TestCase):\n    def test_adds_integers(self):\n        self.assertEqual(add(2, 3), 5)\n\nif __name__ == "__main__":\n    unittest.main()'),
+        ("Fix this Python bug: mutable default argument in a function that collects items.", 'def collect(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items'),
+        ("Write a JavaScript async function that fetches JSON and handles errors.", 'async function fetchJson(url) {\n  const response = await fetch(url);\n  if (!response.ok) throw new Error(`HTTP ${response.status}`);\n  return response.json();\n}'),
+        ("Write a JavaScript function that removes duplicate objects by id.", 'function uniqueById(items) {\n  const seen = new Set();\n  return items.filter(item => {\n    if (seen.has(item.id)) return false;\n    seen.add(item.id);\n    return true;\n  });\n}'),
+        ("Write a TypeScript function with a typed result for safe division.", 'type DivideResult = { ok: true; value: number } | { ok: false; error: string };\n\nfunction divide(a: number, b: number): DivideResult {\n  if (b === 0) return { ok: false, error: "Division by zero" };\n  return { ok: true, value: a / b };\n}'),
+        ("Write an HTML page with a semantic header, main area, and footer.", '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>Example</title>\n</head>\n<body>\n  <header><h1>Example</h1></header>\n  <main><p>Main content.</p></main>\n  <footer>Footer</footer>\n</body>\n</html>'),
+        ("Write CSS for a responsive two-column layout that becomes one column on small screens.", '.layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }\n@media (max-width: 640px) {\n  .layout { grid-template-columns: 1fr; }\n}'),
+        ("Write a JavaScript debounce helper.", 'function debounce(fn, delay = 250) {\n  let timer;\n  return (...args) => {\n    clearTimeout(timer);\n    timer = setTimeout(() => fn(...args), delay);\n  };\n}'),
+        ("Write a Python function that returns a paginated slice and total count.", 'def paginate(items, page=1, page_size=20):\n    if page < 1 or page_size < 1:\n        raise ValueError("page and page_size must be positive")\n    start = (page - 1) * page_size\n    return {"items": items[start:start + page_size], "total": len(items), "page": page, "page_size": page_size}'),
+        ("Explain and fix a Python KeyError when reading an optional config value.", 'def get_theme(config):\n    return config.get("theme", "system")'),
+        ("Write a Python function that checks whether a path is a file before reading it.", 'from pathlib import Path\n\ndef read_text_file(path):\n    file_path = Path(path)\n    if not file_path.is_file():\n        raise FileNotFoundError(file_path)\n    return file_path.read_text(encoding="utf-8")'),
+        ("Write a SQL query to return the five newest users.", 'SELECT id, name, created_at\nFROM users\nORDER BY created_at DESC\nLIMIT 5;'),
+        ("Write a Git command sequence to create a feature branch and commit tracked changes.", 'git switch -c feature/my-change\ngit add -u\ngit commit -m "Describe the change"'),
+
     examples.extend(extra)
     return examples
 
+
+
+def coding_eval_examples() -> list[tuple[str, str]]:
+    """Independent prompts used only to measure the trained coding worker."""
+    return [
+        ("Write a Python function that returns the first repeated value, or None.", 'def first_repeated(values):\n    seen = set()\n    for value in values:\n        if value in seen:\n            return value\n        seen.add(value)\n    return None'),
+        ("Write a Python function that safely converts a value to an integer.", 'def to_int(value, default=None):\n    try:\n        return int(value)\n    except (TypeError, ValueError):\n        return default'),
+        ("Write a JavaScript function that sorts numbers ascending without mutating the input.", 'function sortedNumbers(values) {\n  return [...values].sort((a, b) => a - b);\n}'),
+        ("Write a TypeScript interface for a user with id, email, and optional display name.", 'interface User {\n  id: string;\n  email: string;\n  displayName?: string;\n}'),
+        ("Write CSS that visually hides content but keeps it accessible to screen readers.", '.visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}'),
+        ("Write a Python function that merges two dictionaries with the second taking precedence.", 'def merge_settings(defaults, overrides):\n    return {**defaults, **overrides}'),
+        ("Write a Python unit test that checks a function raises ValueError for invalid input.", 'import pytest\n\ndef test_rejects_invalid_input():\n    with pytest.raises(ValueError):\n        parse_count("not-a-number")'),
+        ("Write a SQL query to count orders per customer, including only customers with orders.", 'SELECT customer_id, COUNT(*) AS order_count\nFROM orders\nGROUP BY customer_id\nORDER BY order_count DESC;'),
+        ("Write a JavaScript function that safely reads a nested property with a fallback.", 'function getCity(user) {\n  return user?.address?.city ?? "Unknown";\n}'),
+        ("Write a Python function that streams a large text file line by line.", 'def nonempty_lines(path):\n    with open(path, "r", encoding="utf-8") as file:\n        for line in file:\n            if line.strip():\n                yield line.rstrip("\\n")'),
+    ]
 
 def cad_examples() -> list[tuple[str, str]]:
     examples: list[tuple[str, str]] = []
@@ -289,30 +330,33 @@ def main() -> None:
     tf.keras.utils.set_random_seed(args.seed)
     tokenizer = OriTokenizer.load(args.tokenizer)
 
-    train_worker(
-        "ori-coder",
-        coding_examples(),
-        tokenizer,
-        Path(args.output_root) / "ori-coder",
-        Path(args.tokenizer),
-        epochs=args.code_epochs,
-        d_model=128,
-        num_layers=3,
-        d_ff=512,
-        learning_rate=8e-5,
-    )
-    train_worker(
-        "ori-3d",
-        cad_examples(),
-        tokenizer,
-        Path(args.output_root) / "ori-3d",
-        Path(args.tokenizer),
-        epochs=args.cad_epochs,
-        d_model=128,
-        num_layers=3,
-        d_ff=512,
-        learning_rate=8e-5,
-    )
+    if args.worker in ("coder", "all"):
+        train_worker(
+            "ori-coder",
+            coding_examples(),
+            tokenizer,
+            Path(args.output_root) / "ori-coder",
+            Path(args.tokenizer),
+            epochs=args.code_epochs,
+            d_model=128,
+            num_layers=3,
+            d_ff=512,
+            learning_rate=8e-5,
+            eval_pairs=coding_eval_examples(),
+        )
+    if args.worker in ("3d", "all"):
+        train_worker(
+            "ori-3d",
+            cad_examples(),
+            tokenizer,
+            Path(args.output_root) / "ori-3d",
+            Path(args.tokenizer),
+            epochs=args.cad_epochs,
+            d_model=128,
+            num_layers=3,
+            d_ff=512,
+            learning_rate=8e-5,
+        )
 
 
 if __name__ == "__main__":
