@@ -489,6 +489,7 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         ),
         "",
     )
+    specialized_started = time.perf_counter()
     specialized = (
         None
         if payload.tools and is_vm_tool_request(latest_user)
@@ -497,7 +498,7 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
     if specialized is not None:
         content, worker_id = specialized
         output_tokens = len(LANGUAGE_MODEL[1].encode(content, add_bos=False, add_eos=False)) if LANGUAGE_MODEL is not None else 0
-        record_model_profile(f"ori-{worker_id}", 0.0, output_tokens, True)
+        record_model_profile(f"ori-{worker_id}", (time.perf_counter() - specialized_started) * 1000, output_tokens, True)
         return {
             "content": content,
             "model": "ori-small",
