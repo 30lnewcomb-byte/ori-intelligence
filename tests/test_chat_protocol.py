@@ -1,25 +1,20 @@
 import json
 import unittest
 
-from tensorflow_core.chat_protocol import extract_json_object, normalize_tool_call
+from tensorflow_core.chat_protocol import (
+    extract_json_object,
+    format_tool_prompt_hint,
+    normalize_tool_call,
+)
 
 
 FENCE = chr(96) * 3
 TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "run_sandbox_command",
-            "parameters": {"type": "object"},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "write_workspace_file",
-            "parameters": {"type": "object"},
-        },
-    },
+    {"type": "function", "function": {"name": "get_vm_status", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "list_workspace_files", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "recursive": {"type": "boolean"}}}}},
+    {"type": "function", "function": {"name": "read_workspace_file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}},
+    {"type": "function", "function": {"name": "run_sandbox_command", "parameters": {"type": "object", "properties": {"command": {"type": "string"}, "args": {"type": "array"}}}}},
+    {"type": "function", "function": {"name": "write_workspace_file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}}},
 ]
 
 
@@ -33,17 +28,13 @@ class ExtractJsonObjectTests(unittest.TestCase):
         self.assertEqual(value, {"kind": "cube"})
 
     def test_rejects_prose_wrapped_json(self):
-        self.assertIsNone(
-            extract_json_object('Here is an example: {"tool":"run_sandbox_command","command":"pwd"}')
-        )
+        self.assertIsNone(extract_json_object('Here is an example: {"tool":"run_sandbox_command","command":"pwd"}'))
 
     def test_rejects_trailing_prose(self):
         self.assertIsNone(extract_json_object('{"kind":"cube"} and that is the plan'))
 
     def test_rejects_non_json_code_fence(self):
-        self.assertIsNone(
-            extract_json_object(f'{FENCE}python\n{{"tool":"run_sandbox_command"}}\n{FENCE}')
-        )
+        self.assertIsNone(extract_json_object(f'{FENCE}python\n{{"tool":"run_sandbox_command"}}\n{FENCE}'))
 
     def test_rejects_arrays_and_scalars(self):
         self.assertIsNone(extract_json_object('[{"kind":"cube"}]'))
@@ -55,20 +46,36 @@ class ExtractJsonObjectTests(unittest.TestCase):
 
 class NormalizeToolCallTests(unittest.TestCase):
     def test_normalizes_allowed_command(self):
-        content = json.dumps({
-            "tool": "run_sandbox_command",
-            "command": "pwd",
-            "args": ["-P"],
-        })
-        message, calls = normalize_tool_call(content, TOOLS)
+        message, calls = normalize_tool_call(
+            json.dumps({"tool": "run_sandbox_command", "command": "pwd"}),
+            TOOLS,
+        )
         self.assertEqual(message, "")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["type"], "function")
         self.assertEqual(calls[0]["function"]["name"], "run_sandbox_command")
-        self.assertEqual(
-            json.loads(calls[0]["function"]["arguments"]),
-            {"command": "pwd", "args": ["-P"]},
-        )
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"command": "pwd", "args": []})
+
+    def test_normalizes_vm_status(self):
+        message, calls = normalize_tool_call('{"tool":"get_vm_status"}', TOOLS)
+        self.assertEqual(message, "")
+        self.assertEqual(calls[0]["function"]["name"], "get_vm_status")
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {})
+
+    def test_normalizes_workspace_listing_defaults(self):
+        message, calls = normalize_tool_call('{"tool":"list_workspace_files"}', TOOLS)
+        self.assertEqual(message, "")
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"path": ".", "recursive": False})
+
+    def test_normalizes_workspace_read(self):
+        message, calls = normalize_tool_call('{"tool":"read_workspace_file","path":"src/main.py"}', TOOLS)
+        self.assertEqual(message, "")
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"path": "src/main.py"})
+
+    def test_normalizes_workspace_write(self):
+        message, calls = normalize_tool_call('{"tool":"write_workspace_file","path":"notes.md","content":"hello"}', TOOLS)
+        self.assertEqual(message, "")
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]), {"path": "notes.md", "content": "hello"})
 
     def test_rejects_tool_json_embedded_in_prose(self):
         content = 'I can show an example: {"tool":"run_sandbox_command","command":"pwd"}'
@@ -82,8 +89,26 @@ class NormalizeToolCallTests(unittest.TestCase):
         self.assertEqual(message, content)
         self.assertEqual(calls, [])
 
+    def test_rejects_non_allowlisted_command(self):
+        content = '{"tool":"run_sandbox_command","command":"bash","args":["-c","echo nope"]}'
+        message, calls = normalize_tool_call(content, TOOLS)
+        self.assertEqual(message, content)
+        self.assertEqual(calls, [])
+
     def test_rejects_invalid_command_arguments(self):
         content = '{"tool":"run_sandbox_command","command":"pwd","args":[1]}'
+        message, calls = normalize_tool_call(content, TOOLS)
+        self.assertEqual(message, content)
+        self.assertEqual(calls, [])
+
+    def test_rejects_path_traversal(self):
+        content = '{"tool":"read_workspace_file","path":"../secrets.txt"}'
+        message, calls = normalize_tool_call(content, TOOLS)
+        self.assertEqual(message, content)
+        self.assertEqual(calls, [])
+
+    def test_rejects_unexpected_arguments(self):
+        content = '{"tool":"get_vm_status","reset":true}'
         message, calls = normalize_tool_call(content, TOOLS)
         self.assertEqual(message, content)
         self.assertEqual(calls, [])
@@ -99,6 +124,15 @@ class NormalizeToolCallTests(unittest.TestCase):
         message, calls = normalize_tool_call(content, None)
         self.assertEqual(message, content)
         self.assertEqual(calls, [])
+
+    def test_formats_compact_tool_hint(self):
+        hint = format_tool_prompt_hint(TOOLS)
+        self.assertIn("get_vm_status", hint)
+        self.assertIn("read_workspace_file", hint)
+        self.assertIn('{"tool":"tool_name"', hint)
+
+    def test_no_tool_hint_when_no_tools(self):
+        self.assertEqual(format_tool_prompt_hint(None), "")
 
 
 if __name__ == "__main__":
