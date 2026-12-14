@@ -66,12 +66,18 @@ cache_base_models() {
 cache_specialist_models() {
   echo "Saving specialist worker artifacts into Render's build cache..."
   mkdir -p "${CACHE_DIR}/artifacts"
+  # Ori Coder is the primary specialist. The optional 3D worker must not
+  # block a successful Coder bootstrap.
   for model_name in ori-coder ori-3d; do
     if [[ ! -f "artifacts/${model_name}/config.json" \
           || ! -f "artifacts/${model_name}/ori_tokenizer.model" \
           || ! -f "artifacts/${model_name}/model.weights.h5" ]]; then
-      echo "ERROR: Specialist training did not produce a complete ${model_name} artifact set."
-      exit 1
+      if [[ "${model_name}" == "ori-coder" ]]; then
+        echo "ERROR: Ori Coder training did not produce a complete artifact set."
+        exit 1
+      fi
+      echo "Optional ${model_name} artifacts are not present; leaving that worker unavailable."
+      continue
     fi
     rm -rf "${CACHE_DIR}/artifacts/${model_name}"
     cp -a "artifacts/${model_name}" "${CACHE_DIR}/artifacts/${model_name}"
@@ -171,6 +177,7 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   python tensorflow_core/train_specialists.py \
     --tokenizer "${LM_DIR}/ori_tokenizer.model" \
     --output-root artifacts \
+    --worker "${ORI_SPECIALIST_WORKER:-coder}" \
     --code-epochs "${ORI_CODER_EPOCHS:-10}" \
     --cad-epochs "${ORI_3D_EPOCHS:-10}"
 
