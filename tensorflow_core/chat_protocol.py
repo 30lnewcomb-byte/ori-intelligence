@@ -183,3 +183,17 @@ def is_vm_tool_request(text: str) -> bool:
         "execute in the vm",
     )
     return any(indicator in normalized for indicator in indicators)
+
+
+def format_system_prompt_hint(instructions: list[str] | None) -> str:
+    """Preserve platform system instructions in the compact model prompt."""
+    if not instructions:
+        return ""
+    normalized = " ".join(
+        instruction.strip()
+        for instruction in instructions
+        if isinstance(instruction, str) and instruction.strip()
+    )
+    if not normalized:
+        return ""
+    return "System instructions: " + normalized[:2000] + " "
