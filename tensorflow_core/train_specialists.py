@@ -90,6 +90,18 @@ def coding_examples() -> list[tuple[str, str]]:
 
     ])
 
+    extra.extend([
+        ("Write a Python dataclass for a task with an id, title, and completed flag.", 'from dataclasses import dataclass\n\n@dataclass\nclass Task:\n    id: int\n    title: str\n    completed: bool = False'),
+        ("Write a Python function that validates a positive integer.", 'def positive_int(value):\n    number = int(value)\n    if number <= 0:\n        raise ValueError("value must be positive")\n    return number'),
+        ("Write a Python function that reads CSV rows as dictionaries.", 'import csv\n\ndef read_csv_rows(path):\n    with open(path, newline="", encoding="utf-8") as file:\n        return list(csv.DictReader(file))'),
+        ("Write a Python function that logs an exception and re-raises it.", 'import logging\n\ndef run_job(job):\n    try:\n        return job()\n    except Exception:\n        logging.exception("Job failed")\n        raise'),
+        ("Write a JavaScript function that runs two async operations concurrently.", 'async function loadBoth(first, second) {\n  return Promise.all([first(), second()]);\n}'),
+        ("Write a TypeScript generic type for a paginated response.", 'type Page<T> = { data: T[]; nextCursor?: string };'),
+        ("Write SQL to join orders to customers and return customer names with order ids.", 'SELECT customers.name, orders.id AS order_id\nFROM orders\nJOIN customers ON customers.id = orders.customer_id;'),
+        ("Write CSS for a visible keyboard focus outline.", ':focus-visible {\n  outline: 3px solid currentColor;\n  outline-offset: 3px;\n}'),
+        ("Write a Python function that safely gets a nested dictionary value.", 'def nested_get(data, keys, default=None):\n    current = data\n    for key in keys:\n        if not isinstance(current, dict) or key not in current:\n            return default\n        current = current[key]\n    return current'),
+    ])
+
     examples.extend(extra)
     return examples
 
@@ -108,6 +120,15 @@ def coding_eval_examples() -> list[tuple[str, str]]:
         ("Write a SQL query to count orders per customer, including only customers with orders.", 'SELECT customer_id, COUNT(*) AS order_count\nFROM orders\nGROUP BY customer_id\nORDER BY order_count DESC;'),
         ("Write a JavaScript function that safely reads a nested property with a fallback.", 'function getCity(user) {\n  return user?.address?.city ?? "Unknown";\n}'),
         ("Write a Python function that streams a large text file line by line.", 'def nonempty_lines(path):\n    with open(path, "r", encoding="utf-8") as file:\n        for line in file:\n            if line.strip():\n                yield line.rstrip("\\n")'),
+        ("Write a TypeScript generic type for a paginated list.", 'type Page<T> = { items: T[]; total: number; nextCursor?: string };'),
+        ("Write JavaScript that runs two promises concurrently and returns both results.", 'async function loadBoth(first, second) {\n  return Promise.all([first(), second()]);\n}'),
+        ("Write SQL that returns customers even when they have no orders.", 'SELECT customers.id, orders.id AS order_id\nFROM customers\nLEFT JOIN orders ON orders.customer_id = customers.id;'),
+        ("Write CSS that adds a visible focus style for keyboard users.", ':focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }'),
+        ("Write a Python function that checks a value is a non-empty list.", 'def is_nonempty_list(value):\n    return isinstance(value, list) and len(value) > 0'),
+        ("Write a JavaScript function that safely parses an integer with a fallback.", 'function parseInteger(value, fallback = 0) {\n  const result = Number.parseInt(value, 10);\n  return Number.isNaN(result) ? fallback : result;\n}'),
+        ("Write a TypeScript discriminated union for loading, success, and error states.", 'type State<T> =\n  | { status: "loading" }\n  | { status: "success"; data: T }\n  | { status: "error"; message: string };'),
+        ("Write a Python context manager that opens a UTF-8 text file.", 'from contextlib import contextmanager\n\n@contextmanager\ndef open_text(path):\n    file = open(path, "r", encoding="utf-8")\n    try:\n        yield file\n    finally:\n        file.close()'),
+
     ]
 
 def cad_examples() -> list[tuple[str, str]]:
@@ -336,6 +357,8 @@ def train_worker(
     if eval_pairs:
         eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length)
         evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+    if worker_id == "ori-coder" and (evaluation is None or not np.isfinite(evaluation)):
+        raise RuntimeError("Ori Coder bootstrap requires a finite held-out evaluation loss.")
     (output / "training_summary.json").write_text(
         json.dumps({
             "worker": worker_id,
@@ -358,6 +381,8 @@ def train_worker(
         encoding="utf-8",
     )
     print(f"{worker_id} saved: {len(pairs)} examples -> {output}")
+    if eval_pairs:
+        print(f"{worker_id} held-out evaluation: examples={len(eval_pairs)} loss={evaluation:.6f}")
 
 
 def main() -> None:

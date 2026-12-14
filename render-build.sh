@@ -164,8 +164,8 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
   fi
 fi
 
-# Specialist weights do not exist yet. Their first training is a separate,
-# explicitly authorized bootstrap and is never part of normal deployments.
+# Specialist bootstrap is a one-time, explicitly authorized operation.
+# Its revision marker prevents later code-only deployments from retraining workers.
 if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   if [[ "${ORI_ALLOW_SPECIALIST_BOOTSTRAP:-false}" != "true" ]]; then
     echo "ERROR: Specialist bootstrap is blocked."
@@ -173,15 +173,37 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
     exit 1
   fi
 
-  echo "Explicitly authorized specialist bootstrap..."
-  python tensorflow_core/train_specialists.py \
-    --tokenizer "${LM_DIR}/ori_tokenizer.model" \
-    --output-root artifacts \
-    --worker "${ORI_SPECIALIST_WORKER:-coder}" \
-    --code-epochs "${ORI_CODER_EPOCHS:-10}" \
-    --cad-epochs "${ORI_3D_EPOCHS:-10}"
+  SPECIALIST_REVISION="${ORI_SPECIALIST_BOOTSTRAP_REVISION:-}"
+  if [[ ! "${SPECIALIST_REVISION}" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
+    echo "ERROR: ORI_SPECIALIST_BOOTSTRAP_REVISION must be 1-64 letters, numbers, dots, underscores, or hyphens."
+    exit 1
+  fi
 
-  cache_specialist_models
+  SPECIALIST_MARKER="${CACHE_DIR}/specialist-bootstrap/${SPECIALIST_REVISION}.done"
+  if [[ -f "${SPECIALIST_MARKER}" ]]; then
+    if [[ ! -f "${CACHE_DIR}/artifacts/ori-coder/config.json" \
+          || ! -f "${CACHE_DIR}/artifacts/ori-coder/ori_tokenizer.model" \
+          || ! -f "${CACHE_DIR}/artifacts/ori-coder/model.weights.h5" ]]; then
+      echo "ERROR: Specialist bootstrap marker exists but cached Ori Coder artifacts are incomplete."
+      exit 1
+    fi
+    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} was already processed; skipping training."
+  else
+    echo "Explicitly authorized one-time specialist bootstrap..."
+    python tensorflow_core/train_specialists.py \
+      --tokenizer "${LM_DIR}/ori_tokenizer.model" \
+      --output-root artifacts \
+      --worker "${ORI_SPECIALIST_WORKER:-coder}" \
+      --code-epochs "${ORI_CODER_EPOCHS:-10}" \
+      --cad-epochs "${ORI_3D_EPOCHS:-10}"
+
+    cache_specialist_models
+
+    mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
+    printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+    mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
+    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} completed and recorded."
+  fi
 else
   echo "Specialist bootstrap is disabled; restoring only previously cached workers."
 fi
