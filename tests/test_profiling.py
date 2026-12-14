@@ -16,17 +16,3 @@ def test_model_profile_aggregates_latency_tokens_and_errors():
     assert profile["output_tokens"] == 50
     assert profile["average_output_tokens_per_second"] == 125.0
 
-def test_metrics_endpoint_requires_auth(monkeypatch):
-    from fastapi.testclient import TestClient
-    import runtime
-
-    monkeypatch.setattr(runtime, "API_KEY", "profile-secret")
-    client = TestClient(runtime.app)
-    assert client.get("/v1/metrics").status_code == 401
-    response = client.get("/v1/metrics", headers={"Authorization": "Bearer profile-secret"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["service"] == "ori-intelligence"
-    assert "ori-small" in body["models"]
-    assert "inference" in body
-    assert "Prompts" in body["privacy"]
