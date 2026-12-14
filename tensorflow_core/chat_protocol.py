@@ -159,3 +159,27 @@ def format_tool_prompt_hint(tools: list[dict[str, Any]] | None) -> str:
         "Tools: " + "; ".join(descriptions)
         + ". When a tool is needed, reply with one JSON object only, using a tool field and that tool's named arguments. "
     )
+
+
+def is_vm_tool_request(text: str) -> bool:
+    """Keep explicit VM/workspace requests out of the coding-specialist shortcut."""
+    normalized = " ".join(text.casefold().split())
+    indicators = (
+        "ori vm",
+        "vm workspace",
+        "virtual machine",
+        "sandbox",
+        "workspace file",
+        "workspace folder",
+        "inside the vm",
+        "in the vm",
+        "on the vm",
+        "check the vm",
+        "check vm",
+        "list vm",
+        "read from the vm",
+        "write to the vm",
+        "run in the vm",
+        "execute in the vm",
+    )
+    return any(indicator in normalized for indicator in indicators)
