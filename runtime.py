@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from tensorflow_core.model import LABELS, OriCoreModel
 from tensorflow_core.cad_compiler import compile_cad_plan
-from tensorflow_core.chat_protocol import extract_json_object, normalize_tool_call
+from tensorflow_core.chat_protocol import extract_json_object, format_tool_prompt_hint, normalize_tool_call
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.specialized_workers import (
     WORKERS,
@@ -281,7 +281,7 @@ def build_prompt(
     model. Keeping infrastructure text out of the model prompt preserves the
     same ``User: ... Ori:`` format used by the training corpus.
     """
-    del tools
+    tool_hint = format_tool_prompt_hint(tools)
 
     turns: list[str] = []
     for message in messages:
@@ -295,7 +295,7 @@ def build_prompt(
         elif message.role == "tool":
             turns.append(f"Tool: {content}")
 
-    return " ".join(turns[-8:]) + " Ori:"
+    return tool_hint + " ".join(turns[-8:]) + " Ori:"
 @app.post("/v1/title")
 def title(payload: TitleRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
     if LANGUAGE_MODEL is None:
@@ -448,7 +448,7 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         candidate, candidate_finish = model.generate(
             tokenizer,
             prompt,
-            max_new_tokens=min(payload.max_tokens, 72),
+            max_new_tokens=min(payload.max_tokens, 128),
             temperature=attempt_temperature,
             top_k=payload.top_k,
         )
