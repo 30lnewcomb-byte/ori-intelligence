@@ -157,6 +157,5 @@ def format_tool_prompt_hint(tools: list[dict[str, Any]] | None) -> str:
         return ""
     return (
         "Tools: " + "; ".join(descriptions)
-        + ". When a tool is needed, reply with one JSON object only: "
-        + '{"tool":"tool_name","argument":"value"}. '
+        + ". When a tool is needed, reply with one JSON object only, using a tool field and that tool's named arguments. "
     )
