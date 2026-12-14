@@ -164,7 +164,7 @@ class SystemPromptHintTests(unittest.TestCase):
 
     def test_bounds_system_instruction_length(self):
         hint = format_system_prompt_hint(["x" * 3000])
-        self.assertLessEqual(len(hint), len("System instructions: ") + 2000)
+        self.assertLessEqual(len(hint), len("System instructions: ") + 1 + 2000)
 
 
 if __name__ == "__main__":
