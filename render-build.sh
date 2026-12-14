@@ -200,7 +200,7 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
     cache_specialist_models
 
     mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
-    printf '%s\\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+    printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
     mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
     echo "Specialist bootstrap revision ${SPECIALIST_REVISION} completed and recorded."
   fi
