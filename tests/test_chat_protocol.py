@@ -4,6 +4,7 @@ import unittest
 from tensorflow_core.chat_protocol import (
     extract_json_object,
     format_tool_prompt_hint,
+    is_vm_tool_request,
     normalize_tool_call,
 )
 
@@ -139,6 +140,15 @@ class NormalizeToolCallTests(unittest.TestCase):
 
     def test_no_tool_hint_when_no_tools(self):
         self.assertEqual(format_tool_prompt_hint(None), "")
+
+
+class VmToolRoutingTests(unittest.TestCase):
+    def test_explicit_vm_requests_bypass_coding_specialist(self):
+        self.assertTrue(is_vm_tool_request("Run this Python script in the Ori VM workspace."))
+        self.assertTrue(is_vm_tool_request("Check the VM status."))
+
+    def test_regular_coding_request_uses_specialist_route(self):
+        self.assertFalse(is_vm_tool_request("Write a Python function that adds two numbers."))
 
 
 if __name__ == "__main__":
