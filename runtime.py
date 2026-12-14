@@ -348,6 +348,7 @@ def title(payload: TitleRequest, _: None = Depends(require_api_key)) -> dict[str
         raise HTTPException(status_code=503, detail="No trained Ori TensorFlow language model is loaded.")
 
     model, tokenizer = LANGUAGE_MODEL
+    started = time.perf_counter()
     candidate, _ = model.generate(
         tokenizer,
         payload.prompt + " Ori:",
@@ -355,6 +356,7 @@ def title(payload: TitleRequest, _: None = Depends(require_api_key)) -> dict[str
         temperature=0.2,
         top_k=8,
     )
+    record_model_profile("ori-small", (time.perf_counter() - started) * 1000, len(tokenizer.encode(candidate, add_bos=False, add_eos=False)), bool(candidate.strip()))
     candidate = re.sub(r"^(?:Title|Name)\s*[:\-]\s*", "", candidate, flags=re.IGNORECASE)
     candidate = candidate.split("\n", 1)[0]
     for marker in ("User:", "Ori:", "Tool:"):
@@ -498,7 +500,7 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
     if specialized is not None:
         content, worker_id = specialized
         output_tokens = len(LANGUAGE_MODEL[1].encode(content, add_bos=False, add_eos=False)) if LANGUAGE_MODEL is not None else 0
-        record_model_profile(f"ori-{worker_id}", (time.perf_counter() - specialized_started) * 1000, output_tokens, True)
+        record_model_profile(worker_id, (time.perf_counter() - specialized_started) * 1000, output_tokens, True)
         return {
             "content": content,
             "model": "ori-small",
