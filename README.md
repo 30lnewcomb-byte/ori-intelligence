@@ -99,6 +99,7 @@ Runtime:
 - `ORI_FINE_TUNE_BATCH_SIZE` — incremental batch size, limited to 1-4; default `2`.
 - `ORI_TRAIN_MODELS` — legacy full-rebuild switch; blocked unless `ORI_ALLOW_FULL_REBUILD=true` is also set.
 - `ORI_TRAIN_SPECIALISTS` — first-time worker bootstrap switch; blocked unless `ORI_ALLOW_SPECIALIST_BOOTSTRAP=true` is also set.
+- `ORI_SPECIALIST_BOOTSTRAP_REVISION` — required unique revision for a one-time worker bootstrap. The completed revision is recorded in Render's build cache so later code deployments do not retrain the worker.
 
 A normal deploy restores cached models without training. Incremental candidates are evaluated before promotion, and both original cached checkpoints remain untouched until candidate outputs are complete. Fine-tuning consumes Render build-pipeline minutes, not the live service's free instance hours.
 
