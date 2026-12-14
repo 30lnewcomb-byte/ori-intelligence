@@ -95,6 +95,12 @@ class NormalizeToolCallTests(unittest.TestCase):
         self.assertEqual(message, content)
         self.assertEqual(calls, [])
 
+    def test_rejects_non_string_command(self):
+        content = '{"tool":"run_sandbox_command","command":[]}'
+        message, calls = normalize_tool_call(content, TOOLS)
+        self.assertEqual(message, content)
+        self.assertEqual(calls, [])
+
     def test_rejects_invalid_command_arguments(self):
         content = '{"tool":"run_sandbox_command","command":"pwd","args":[1]}'
         message, calls = normalize_tool_call(content, TOOLS)
@@ -129,7 +135,7 @@ class NormalizeToolCallTests(unittest.TestCase):
         hint = format_tool_prompt_hint(TOOLS)
         self.assertIn("get_vm_status", hint)
         self.assertIn("read_workspace_file", hint)
-        self.assertIn('{"tool":"tool_name"', hint)
+        self.assertIn("tool field", hint)
 
     def test_no_tool_hint_when_no_tools(self):
         self.assertEqual(format_tool_prompt_hint(None), "")
