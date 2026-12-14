@@ -94,7 +94,7 @@ def normalize_tool_call(
             return content, []
         command = arguments.get("command")
         args = arguments.get("args", [])
-        if command not in ALLOWED_VM_COMMANDS:
+        if not isinstance(command, str) or command not in ALLOWED_VM_COMMANDS:
             return content, []
         if not isinstance(args, list) or len(args) > 32 or not all(
             isinstance(value, str) and len(value) <= 1000 and "\x00" not in value
@@ -147,8 +147,9 @@ def format_tool_prompt_hint(tools: list[dict[str, Any]] | None) -> str:
         parameters = function.get("parameters", {})
         properties = parameters.get("properties", {}) if isinstance(parameters, dict) else {}
         if isinstance(properties, dict) and properties:
-            optional = [f"{key}?" for key in properties]
-            descriptions.append(f"{name}({', '.join(optional)})")
+            required = set(parameters.get("required", [])) if isinstance(parameters, dict) else set()
+            fields = [key if key in required else f"{key}?" for key in properties]
+            descriptions.append(f"{name}({', '.join(fields)})")
         else:
             descriptions.append(name)
 
