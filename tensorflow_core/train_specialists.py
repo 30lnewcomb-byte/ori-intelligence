@@ -63,6 +63,7 @@ def coding_examples() -> list[tuple[str, str]]:
         ("Write a JavaScript function that filters even numbers.", 'function evenNumbers(values) {\n  return values.filter(value => value % 2 === 0);\n}'),
     ]
 
+    extra.extend([
         # Practical application and debugging tasks, not only isolated toy
         # functions. Keep outputs small enough for the worker's 256-token context.
         ("Write a Python function that safely reads a JSON object and reports invalid JSON.", 'import json\n\ndef read_json(path):\n    try:\n        with open(path, "r", encoding="utf-8") as file:\n            return json.load(file)\n    except (OSError, json.JSONDecodeError) as exc:\n        raise ValueError(f"Could not read valid JSON from {path}") from exc'),
@@ -86,6 +87,8 @@ def coding_examples() -> list[tuple[str, str]]:
         ("Write a Python function that checks whether a path is a file before reading it.", 'from pathlib import Path\n\ndef read_text_file(path):\n    file_path = Path(path)\n    if not file_path.is_file():\n        raise FileNotFoundError(file_path)\n    return file_path.read_text(encoding="utf-8")'),
         ("Write a SQL query to return the five newest users.", 'SELECT id, name, created_at\nFROM users\nORDER BY created_at DESC\nLIMIT 5;'),
         ("Write a Git command sequence to create a feature branch and commit tracked changes.", 'git switch -c feature/my-change\ngit add -u\ngit commit -m "Describe the change"'),
+
+    ])
 
     examples.extend(extra)
     return examples
