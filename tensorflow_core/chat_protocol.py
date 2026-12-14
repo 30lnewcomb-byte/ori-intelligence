@@ -7,6 +7,9 @@ import uuid
 from typing import Any
 
 
+ALLOWED_VM_COMMANDS = {"cat", "echo", "ls", "pwd", "python", "python3"}
+
+
 def extract_json_object(text: str) -> dict[str, Any] | None:
     """Accept only a complete JSON object, optionally inside a JSON code fence."""
     candidate = text.strip()
@@ -27,11 +30,24 @@ def extract_json_object(text: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+def _safe_workspace_path(path: Any, *, allow_root: bool = False) -> bool:
+    if not isinstance(path, str) or not path or len(path) > 300:
+        return False
+    if "\x00" in path or path.startswith(("/", "\\\\")):
+        return False
+    parts = path.replace("\\", "/").split("/")
+    if any(part == ".." for part in parts):
+        return False
+    if not allow_root and path in {".", "./"}:
+        return False
+    return True
+
+
 def normalize_tool_call(
     content: str,
     tools: list[dict[str, Any]] | None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """Convert a complete, allow-listed tool object into the runtime call shape."""
+    """Convert one complete, validated allow-listed tool object into runtime call shape."""
     if not tools:
         return content, []
 
@@ -54,27 +70,53 @@ def normalize_tool_call(
     if not isinstance(tool_name, str) or tool_name not in allowed:
         return content, []
 
-    arguments = {
-        key: value for key, value in candidate.items() if key != "tool"
-    }
+    arguments = {key: value for key, value in candidate.items() if key != "tool"}
 
-    if tool_name == "run_sandbox_command":
+    if tool_name == "get_vm_status":
+        if arguments:
+            return content, []
+
+    elif tool_name == "list_workspace_files":
+        if set(arguments) - {"path", "recursive"}:
+            return content, []
+        path = arguments.get("path", ".")
+        recursive = arguments.get("recursive", False)
+        if not _safe_workspace_path(path, allow_root=True) or not isinstance(recursive, bool):
+            return content, []
+        arguments = {"path": path, "recursive": recursive}
+
+    elif tool_name == "read_workspace_file":
+        if set(arguments) != {"path"} or not _safe_workspace_path(arguments.get("path")):
+            return content, []
+
+    elif tool_name == "run_sandbox_command":
+        if set(arguments) - {"command", "args"}:
+            return content, []
         command = arguments.get("command")
         args = arguments.get("args", [])
-        if not isinstance(command, str) or not command:
+        if command not in ALLOWED_VM_COMMANDS:
             return content, []
-        if not isinstance(args, list) or not all(
-            isinstance(value, str) for value in args
+        if not isinstance(args, list) or len(args) > 32 or not all(
+            isinstance(value, str) and len(value) <= 1000 and "\x00" not in value
+            for value in args
         ):
             return content, []
-        arguments = {"command": command, "args": args[:32]}
+        arguments = {"command": command, "args": args}
 
     elif tool_name == "write_workspace_file":
+        if set(arguments) != {"path", "content"}:
+            return content, []
         path = arguments.get("path")
         file_content = arguments.get("content")
-        if not isinstance(path, str) or not isinstance(file_content, str):
+        if not _safe_workspace_path(path) or not isinstance(file_content, str):
             return content, []
-        arguments = {"path": path, "content": file_content}
+        if len(file_content.encode("utf-8")) > 100_000:
+            return content, []
+
+    else:
+        # Unknown tool schemas are not executable until their validation rules
+        # are deliberately implemented here.
+        return content, []
 
     call_id = f"call_{uuid.uuid4().hex[:12]}"
     return "", [
@@ -87,3 +129,33 @@ def normalize_tool_call(
             },
         }
     ]
+
+
+def format_tool_prompt_hint(tools: list[dict[str, Any]] | None) -> str:
+    """Give the small model a compact inventory of the tools it may request."""
+    if not tools:
+        return ""
+
+    descriptions: list[str] = []
+    for tool in tools:
+        if not isinstance(tool, dict) or tool.get("type") != "function":
+            continue
+        function = tool.get("function")
+        if not isinstance(function, dict) or not isinstance(function.get("name"), str):
+            continue
+        name = function["name"]
+        parameters = function.get("parameters", {})
+        properties = parameters.get("properties", {}) if isinstance(parameters, dict) else {}
+        if isinstance(properties, dict) and properties:
+            optional = [f"{key}?" for key in properties]
+            descriptions.append(f"{name}({', '.join(optional)})")
+        else:
+            descriptions.append(name)
+
+    if not descriptions:
+        return ""
+    return (
+        "Tools: " + "; ".join(descriptions)
+        + ". When a tool is needed, reply with one JSON object only: "
+        + '{"tool":"tool_name","argument":"value"}. '
+    )
