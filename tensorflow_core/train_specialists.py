@@ -276,6 +276,7 @@ def train_worker(
     num_layers: int,
     d_ff: int,
     learning_rate: float,
+    eval_pairs: list[tuple[str, str]] | None = None,
 ) -> None:
     if not tokenizer_file.is_file():
         raise FileNotFoundError(f"Tokenizer artifact not found: {tokenizer_file}")
@@ -302,15 +303,53 @@ def train_worker(
         loss=MaskedCausalLoss(config.pad_id),
     )
     x, y = make_arrays(pairs, tokenizer, config.context_length)
-    model.fit(
+    validation_data = None
+    if len(x) >= 10:
+        rng = np.random.default_rng(43)
+        order = rng.permutation(len(x))
+        validation_count = max(1, int(len(order) * 0.15))
+        validation_indices = order[:validation_count]
+        training_indices = order[validation_count:]
+        validation_data = (x[validation_indices], y[validation_indices])
+        x, y = x[training_indices], y[training_indices]
+
+    callbacks = [
+        tf.keras.callbacks.EarlyStopping(
+            monitor="val_loss", patience=2, restore_best_weights=True
+        )
+    ]
+    history = model.fit(
         x,
         y,
         batch_size=8,
         epochs=epochs,
         shuffle=True,
         verbose=1,
+        validation_data=validation_data,
+        callbacks=callbacks,
     )
     model.save_weights(output / "model.weights.h5")
+    evaluation = None
+    if eval_pairs:
+        eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length)
+        evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+    (output / "training_summary.json").write_text(
+        json.dumps({
+            "worker": worker_id,
+            "training_examples": len(pairs),
+            "epochs_requested": epochs,
+            "epochs_completed": len(history.history["loss"]),
+            "final_training_loss": float(history.history["loss"][-1]),
+            "final_validation_loss": (
+                float(history.history["val_loss"][-1])
+                if "val_loss" in history.history else None
+            ),
+            "held_out_eval_examples": len(eval_pairs or []),
+            "held_out_eval_loss": evaluation,
+            "evaluation_is_diagnostic_not_a_promotion_gate": True,
+        }, indent=2),
+        encoding="utf-8",
+    )
     (output / "config.json").write_text(
         json.dumps(config.__dict__, indent=2),
         encoding="utf-8",
@@ -325,6 +364,7 @@ def main() -> None:
     parser.add_argument("--code-epochs", type=int, default=10)
     parser.add_argument("--cad-epochs", type=int, default=10)
     parser.add_argument("--seed", type=int, default=43)
+    parser.add_argument("--worker", choices=("coder", "3d", "all"), default="coder")
     args = parser.parse_args()
 
     tf.keras.utils.set_random_seed(args.seed)
