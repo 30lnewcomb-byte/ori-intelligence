@@ -28,3 +28,18 @@
 {"label":"creative","text":"brainstorm a simple game mechanic"}
 {"label":"creative","text":"imagine a fictional island"}
 {"label":"creative","text":"give me three unusual concepts"}
+{"label":"coding","text":"write a Python function with type hints and handle empty input"}
+{"label":"coding","text":"add error handling to this JavaScript fetch request"}
+{"label":"coding","text":"create a TypeScript type for an API response"}
+{"label":"coding","text":"write a pytest test for this helper function"}
+{"label":"coding","text":"review this pull request for bugs and edge cases"}
+{"label":"coding","text":"refactor duplicated code into a reusable function"}
+{"label":"coding","text":"make this HTML form accessible with labels"}
+{"label":"coding","text":"fix a CSS grid layout on mobile screens"}
+{"label":"coding","text":"trace why this function returns the wrong value"}
+{"label":"coding","text":"implement this feature in the existing repository"}
+{"label":"troubleshooting","text":"the Python tests pass locally but fail in CI"}
+{"label":"troubleshooting","text":"the API returns malformed JSON for one input"}
+{"label":"troubleshooting","text":"a TypeScript build reports a type error"}
+{"label":"troubleshooting","text":"the page layout breaks at a narrow viewport"}
+{"label":"troubleshooting","text":"the function works for normal input but fails on an empty list"}
