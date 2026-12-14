@@ -1,4 +1,4 @@
-from runtime import MODEL_PROFILE, PROFILE_LOCK, model_profile_snapshot, record_model_profile
+from tensorflow_core.profiling import MODEL_PROFILE, PROFILE_LOCK, model_profile_snapshot, record_model_profile
 
 
 def test_model_profile_aggregates_latency_tokens_and_errors():
