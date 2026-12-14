@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from tensorflow_core.model import LABELS, OriCoreModel
 from tensorflow_core.cad_compiler import compile_cad_plan
-from tensorflow_core.chat_protocol import extract_json_object, format_tool_prompt_hint, normalize_tool_call
+from tensorflow_core.chat_protocol import extract_json_object, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.specialized_workers import (
     WORKERS,
@@ -421,7 +421,11 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         ),
         "",
     )
-    specialized = run_specialized_task(latest_user)
+    specialized = (
+        None
+        if payload.tools and is_vm_tool_request(latest_user)
+        else run_specialized_task(latest_user)
+    )
     if specialized is not None:
         content, worker_id = specialized
         return {
