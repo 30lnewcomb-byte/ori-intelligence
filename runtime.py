@@ -20,6 +20,7 @@ from tensorflow_core.model import LABELS, OriCoreModel
 from tensorflow_core.cad_compiler import compile_cad_plan
 from tensorflow_core.chat_protocol import extract_json_object, format_system_prompt_hint, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
+from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
 from tensorflow_core.specialized_workers import (
     WORKERS,
     LoadedWorker,
@@ -30,35 +31,6 @@ from tensorflow_core.specialized_workers import (
 
 APP_VERSION = "0.2.0"
 PROFILE_STARTED_AT = time.monotonic()
-PROFILE_LOCK = Lock()
-MODEL_PROFILE: dict[str, dict[str, float]] = {}
-
-def record_model_profile(model_id: str, duration_ms: float, output_tokens: int = 0, success: bool = True) -> None:
-    with PROFILE_LOCK:
-        item = MODEL_PROFILE.setdefault(model_id, {"requests": 0.0, "errors": 0.0, "total_ms": 0.0, "max_ms": 0.0, "output_tokens": 0.0})
-        item["requests"] += 1
-        item["errors"] += 0 if success else 1
-        item["total_ms"] += duration_ms
-        item["max_ms"] = max(item["max_ms"], duration_ms)
-        item["output_tokens"] += max(0, output_tokens)
-
-def model_profile_snapshot() -> dict[str, Any]:
-    with PROFILE_LOCK:
-        result = {}
-        for model_id, item in MODEL_PROFILE.items():
-            requests = item["requests"]
-            total_ms = item["total_ms"]
-            tokens = item["output_tokens"]
-            result[model_id] = {
-                "requests": int(requests),
-                "errors": int(item["errors"]),
-                "average_latency_ms": round(total_ms / requests, 2) if requests else 0,
-                "max_latency_ms": round(item["max_ms"], 2),
-                "output_tokens": int(tokens),
-                "average_output_tokens_per_second": round(tokens / (total_ms / 1000), 2) if total_ms > 0 else 0,
-            }
-        return result
-
 def process_profile() -> dict[str, Any]:
     try:
         import resource
