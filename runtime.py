@@ -278,8 +278,8 @@ def build_prompt(
     """Build the compact conversation format used during Ori fine-tuning.
 
     Platform policy and tool permissions are enforced outside the language
-    model. Keeping infrastructure text out of the model prompt preserves the
-    same ``User: ... Ori:`` format used by the training corpus.
+    model. A compact tool inventory is included only when the caller supplies
+    tools, while conversation turns retain the training corpus format.
     """
     tool_hint = format_tool_prompt_hint(tools)
 
