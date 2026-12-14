@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import time
 from pathlib import Path
 from threading import Lock, Thread
 from typing import Any
@@ -28,6 +29,50 @@ from tensorflow_core.specialized_workers import (
 
 
 APP_VERSION = "0.2.0"
+PROFILE_STARTED_AT = time.monotonic()
+PROFILE_LOCK = Lock()
+MODEL_PROFILE: dict[str, dict[str, float]] = {}
+
+def record_model_profile(model_id: str, duration_ms: float, output_tokens: int = 0, success: bool = True) -> None:
+    with PROFILE_LOCK:
+        item = MODEL_PROFILE.setdefault(model_id, {"requests": 0.0, "errors": 0.0, "total_ms": 0.0, "max_ms": 0.0, "output_tokens": 0.0})
+        item["requests"] += 1
+        item["errors"] += 0 if success else 1
+        item["total_ms"] += duration_ms
+        item["max_ms"] = max(item["max_ms"], duration_ms)
+        item["output_tokens"] += max(0, output_tokens)
+
+def model_profile_snapshot() -> dict[str, Any]:
+    with PROFILE_LOCK:
+        result = {}
+        for model_id, item in MODEL_PROFILE.items():
+            requests = item["requests"]
+            total_ms = item["total_ms"]
+            tokens = item["output_tokens"]
+            result[model_id] = {
+                "requests": int(requests),
+                "errors": int(item["errors"]),
+                "average_latency_ms": round(total_ms / requests, 2) if requests else 0,
+                "max_latency_ms": round(item["max_ms"], 2),
+                "output_tokens": int(tokens),
+                "average_output_tokens_per_second": round(tokens / (total_ms / 1000), 2) if total_ms > 0 else 0,
+            }
+        return result
+
+def process_profile() -> dict[str, Any]:
+    try:
+        import resource
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        peak_rss = int(usage.ru_maxrss if os.name == "nt" else usage.ru_maxrss * 1024)
+        cpu_seconds = round(usage.ru_utime + usage.ru_stime, 3)
+    except (ImportError, OSError, ValueError):
+        peak_rss = None
+        cpu_seconds = None
+    try:
+        devices = [{"name": device.name, "type": device.device_type} for device in tf.config.list_physical_devices()]
+    except Exception:
+        devices = []
+    return {"pid": os.getpid(), "cpu_seconds": cpu_seconds, "peak_rss_bytes": peak_rss, "devices": devices}
 MODEL_DIR = Path(os.getenv("ORI_MODEL_DIR", "models"))
 LM_DIR = Path(os.getenv("ORI_LM_DIR", "artifacts/ori-small"))
 WORKER_ROOT = Path(os.getenv("ORI_WORKER_ROOT", "artifacts"))
@@ -343,6 +388,26 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "ori-intelligence"}
 
 
+@app.get("/v1/metrics")
+def metrics(_: None = Depends(require_api_key)) -> dict[str, Any]:
+    """Authenticated, process-local model and inference profiling; no prompts are retained."""
+    return {
+        "service": "ori-intelligence",
+        "version": APP_VERSION,
+        "uptime_seconds": round(time.monotonic() - PROFILE_STARTED_AT, 2),
+        "process": process_profile(),
+        "models": {
+            "ori-core": {"loaded": CORE_MODEL is not None},
+            "ori-small": {"loaded": LANGUAGE_MODEL is not None},
+            "ori-coder": {"loaded": "coding" in SPECIALIZED_WORKERS},
+            "ori-3d": {"loaded": "3d" in SPECIALIZED_WORKERS},
+        },
+        "inference": model_profile_snapshot(),
+        "retention": "in-memory since process start; reset on restart",
+        "privacy": "Prompts, generated text, tool arguments, and user identifiers are not stored in profiling metrics.",
+    }
+
+
 @app.get("/v1/status")
 def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
     return {
@@ -400,7 +465,9 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
 def predict(payload: PredictRequest, _: None = Depends(require_api_key)) -> PredictResponse:
     if CORE_MODEL is None:
         raise HTTPException(status_code=503, detail="No trained TensorFlow core model is loaded.")
+    started = time.perf_counter()
     result = CORE_MODEL.predict(payload.text)
+    record_model_profile("ori-core", (time.perf_counter() - started) * 1000, 0, True)
     return PredictResponse(
         model="ori-core",
         version="0.1.0",
@@ -429,6 +496,8 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
     )
     if specialized is not None:
         content, worker_id = specialized
+        output_tokens = len(LANGUAGE_MODEL[1].encode(content, add_bos=False, add_eos=False)) if LANGUAGE_MODEL is not None else 0
+        record_model_profile(f"ori-{worker_id}", 0.0, output_tokens, True)
         return {
             "content": content,
             "model": "ori-small",
@@ -443,6 +512,7 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
 
     prompt = build_prompt(payload.messages, payload.tools)
     model, tokenizer = LANGUAGE_MODEL
+    generation_started = time.perf_counter()
     content = ""
     finish_reason = "length"
     for attempt in range(2):
@@ -470,6 +540,8 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         logger.warning("Rejected low-quality Ori generation attempt %s: %r", attempt + 1, candidate[:160])
 
     content, tool_calls = normalize_tool_call(content, payload.tools)
+    output_tokens = len(tokenizer.encode(content, add_bos=False, add_eos=False)) if content else 0
+    record_model_profile("ori-small", (time.perf_counter() - generation_started) * 1000, output_tokens, bool(content or tool_calls))
     if not content and not tool_calls:
         raise HTTPException(status_code=502, detail="Ori's TensorFlow language model produced no usable text.")
 
