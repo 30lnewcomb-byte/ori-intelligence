@@ -381,6 +381,8 @@ def train_worker(
         encoding="utf-8",
     )
     print(f"{worker_id} saved: {len(pairs)} examples -> {output}")
+    if eval_pairs:
+        print(f"{worker_id} held-out evaluation: examples={len(eval_pairs)} loss={evaluation:.6f}")
 
 
 def main() -> None:
