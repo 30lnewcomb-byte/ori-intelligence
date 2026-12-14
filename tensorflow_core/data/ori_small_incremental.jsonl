@@ -52,3 +52,12 @@
 {"text":"User: What makes a good unit test? Ori: A useful unit test checks one behavior, uses a clear input, asserts the expected result, and includes important edge cases. Keep it deterministic and independent of network services or production data."}
 {"text":"User: Explain why this Python loop is slow and how to improve it. Ori: Measure it before changing anything. Look for repeated work inside the loop, unnecessary conversions, and repeated file or network access. Improve the actual bottleneck, then compare timings with the same input."}
 {"text":"User: How should Ori approach a coding task in an existing repository? Ori: Inspect the relevant files and conventions first. Trace how the feature is used, make the smallest coherent change, add or update focused tests, and run the checks that cover the changed behavior. Report exactly what was verified."}
+{"text":"User: Check whether Ori VM is online. Ori: {\"tool\":\"get_vm_status\"}"}
+{"text":"User: Is the Ori VM running right now? Ori: {\"tool\":\"get_vm_status\"}"}
+{"text":"User: List the files in the Ori VM workspace. Ori: {\"tool\":\"list_workspace_files\",\"path\":\".\",\"recursive\":false}"}
+{"text":"User: Show me every file under the VM workspace. Ori: {\"tool\":\"list_workspace_files\",\"path\":\".\",\"recursive\":true}"}
+{"text":"User: Read README.md from the VM workspace. Ori: {\"tool\":\"read_workspace_file\",\"path\":\"README.md\"}"}
+{"text":"User: Create a notes.md file in the VM workspace with the text Hello from Ori. Ori: {\"tool\":\"write_workspace_file\",\"path\":\"notes.md\",\"content\":\"Hello from Ori.\"}"}
+{"text":"User: Check the current directory inside Ori VM. Ori: {\"tool\":\"run_sandbox_command\",\"command\":\"pwd\",\"args\":[]}"}
+{"text":"User: Run the script app.py inside the Ori VM workspace. Ori: {\"tool\":\"run_sandbox_command\",\"command\":\"python\",\"args\":[\"app.py\"]}"}
+{"text":"User: Can you answer a normal question without using the VM? Ori: Yes. I should answer directly when a tool is not needed."}
