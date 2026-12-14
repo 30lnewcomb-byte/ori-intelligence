@@ -34,7 +34,7 @@ Model training is intentionally separate from normal web-service startup. **The 
 
 The incremental path is opt-in through `ORI_FINE_TUNE_REVISION`. A unique revision is processed once and recorded in Render's build cache, so leaving the variable set does not retrain on every code deployment. This training runs in the Render build pipeline, not inside the live API process. It therefore does not consume the running service's free instance hours, but it does consume build-pipeline minutes. Normal deployments do no training.
 
-The full from-scratch path is deliberately blocked unless both `ORI_TRAIN_MODELS=true` and `ORI_ALLOW_FULL_REBUILD=true` are set. Specialist workers are also separate: their first bootstrap requires both `ORI_TRAIN_SPECIALISTS=true` and `ORI_ALLOW_SPECIALIST_BOOTSTRAP=true`. Neither path is enabled by default.
+The full from-scratch path is deliberately blocked unless both `ORI_TRAIN_MODELS=true` and `ORI_ALLOW_FULL_REBUILD=true` are set. Specialist workers are separate: their first bootstrap requires both `ORI_TRAIN_SPECIALISTS=true` and `ORI_ALLOW_SPECIALIST_BOOTSTRAP=true`. The bootstrap now targets **Ori Coder by default**; set `ORI_SPECIALIST_WORKER=all` only when intentionally training both Coder and the optional 3D worker. Neither path is enabled by default.
 
 The model uses a SentencePiece BPE tokenizer shared by both stages, and replay examples help reduce catastrophic forgetting during fine-tuning. This remains a compact bootstrap model, not a general-purpose assistant.
 
@@ -141,9 +141,14 @@ The workers are implementation details. They cannot select other workers,
 grant permissions, or execute platform tools directly. Tool permissions and
 execution remain in the server-side platform.
 
-The coding worker is a task-focused TensorFlow Transformer trained on coding
-examples. The 3D worker is a task-focused TensorFlow Transformer trained to
-produce constrained parametric CAD plans. A server-side CAD compiler converts
+**Ori Coder is the primary coding specialist.** Its bootstrap uses practical
+Python, JavaScript, TypeScript, HTML/CSS, testing, debugging, and developer-
+workflow examples. Training reserves validation examples, stops early when
+validation loss stops improving, and records loss on a separate held-out coding
+evaluation set in `training_summary.json`. The evaluation is diagnostic for now;
+it does not yet automatically reject or promote a checkpoint. The 3D worker is
+an optional task-focused TensorFlow Transformer trained to produce constrained
+parametric CAD plans. A server-side CAD compiler converts
 valid plans into OpenSCAD source, keeping the learned geometry proposal
 inspectable and the final representation deterministic.
 
