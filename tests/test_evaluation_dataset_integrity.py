@@ -29,10 +29,18 @@ class EvaluationDatasetIntegrityTests(unittest.TestCase):
 
         training_prompts = set()
         for row in training:
-            text = row["text"]
-            match = re.match(r"^User:\s*(.*?)\s+Ori:", text, flags=re.DOTALL)
-            self.assertIsNotNone(match, "training row must use the User/Ori chat format")
-            training_prompts.add(normalize_prompt(match.group(1)))
+            if "text" in row:
+                match = re.match(
+                    r"^User:\\s*(.*?)\\s+Ori:", row["text"], flags=re.DOTALL
+                )
+                self.assertIsNotNone(
+                    match, "text training rows must use the User/Ori chat format"
+                )
+                prompt = match.group(1)
+            else:
+                self.assertIn("input", row, "training row must contain text or input")
+                prompt = row["input"]
+            training_prompts.add(normalize_prompt(prompt))
 
         held_out_prompts = [normalize_prompt(row["prompt"]) for row in held_out]
         self.assertTrue(held_out_prompts, "held-out evaluation data must not be empty")
