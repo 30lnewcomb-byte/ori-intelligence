@@ -19,7 +19,7 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 def normalize_prompt(value: str) -> str:
-    return re.sub(r"\\s+", " ", value).strip().casefold()
+    return re.sub(r"\s+", " ", value).strip().casefold()
 
 
 class EvaluationDatasetIntegrityTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class EvaluationDatasetIntegrityTests(unittest.TestCase):
             if "text" in row:
                 self.assertIsInstance(row["text"], str, f"training row {index} text must be a string")
                 match = re.match(
-                    r"^User:\\s*(.*?)\\s+Ori:", row["text"], flags=re.DOTALL
+                    r"^User:\s*(.*?)\s+Ori:", row["text"], flags=re.DOTALL
                 )
                 self.assertIsNotNone(
                     match, "text training rows must use the User/Ori chat format"
