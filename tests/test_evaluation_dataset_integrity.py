@@ -31,7 +31,7 @@ class EvaluationDatasetIntegrityTests(unittest.TestCase):
         for row in training:
             if "text" in row:
                 match = re.match(
-                    r"^User:\\s*(.*?)\\s+Ori:", row["text"], flags=re.DOTALL
+                    r"^User:\s*(.*?)\s+Ori:", row["text"], flags=re.DOTALL
                 )
                 self.assertIsNotNone(
                     match, "text training rows must use the User/Ori chat format"
