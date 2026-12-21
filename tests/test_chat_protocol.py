@@ -7,6 +7,7 @@ from tensorflow_core.chat_protocol import (
     format_system_prompt_hint,
     is_vm_tool_request,
     normalize_tool_call,
+    response_looks_usable,
 )
 
 
@@ -150,6 +151,22 @@ class VmToolRoutingTests(unittest.TestCase):
 
     def test_regular_coding_request_uses_specialist_route(self):
         self.assertFalse(is_vm_tool_request("Write a Python function that adds two numbers."))
+
+
+
+class ResponseQualityTests(unittest.TestCase):
+    def test_accepts_plain_english_reply(self):
+        self.assertTrue(response_looks_usable("I can help you build that part."))
+
+    def test_rejects_consonant_gibberish(self):
+        self.assertFalse(response_looks_usable("qwrx bltr snpd frkl zntv"))
+
+    def test_rejects_repetitive_word_loop(self):
+        self.assertFalse(response_looks_usable("hello hello hello hello hello hello"))
+
+    def test_does_not_apply_english_word_checks_to_json(self):
+        self.assertTrue(response_looks_usable('{"operations":[{"kind":"cube","size":[10,10,10]}]}'))
+
 
 
 
