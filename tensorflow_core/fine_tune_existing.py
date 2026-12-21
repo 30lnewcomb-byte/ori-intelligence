@@ -8,6 +8,7 @@ only when its own held-out evaluation improves without a regression.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import random
 import re
