@@ -20,8 +20,8 @@ class CadCompilerTests(unittest.TestCase):
         source = compile_cad_plan({
             "operations": [{
                 "kind": "mesh",
-                "vertices": [[0, 0, 0], [10, 0, 0], [0, 10, 0]],
-                "triangles": [[0, 1, 2]],
+                "vertices": [[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0], [0, 0, 15]],
+                "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
             }]
         })
         self.assertIn("polyhedron(", source)
