@@ -291,7 +291,7 @@ if [[ "${ORI_PREPARE_VISION:-true}" == "true" ]]; then
   mkdir -p "${CACHE_DIR}/artifacts" "$(dirname "${VISION_MARKER}")"
   rm -rf "${CACHE_DIR}/artifacts/ori-vision"
   cp -a artifacts/ori-vision "${CACHE_DIR}/artifacts/ori-vision"
-  printf '%s\\n' "${VISION_REVISION}" > "${VISION_MARKER}.tmp"
+  printf '%s\n' "${VISION_REVISION}" > "${VISION_MARKER}.tmp"
   mv "${VISION_MARKER}.tmp" "${VISION_MARKER}"
 else
   echo "Ori vision bootstrap is disabled; using cached artifacts if available."
