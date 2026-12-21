@@ -1,13 +1,9 @@
-"""MobileNetV3 image classification used as a grounded perception tool.
-
-This is a pretrained ImageNet classifier, not an image-captioning model. Its
-predictions are hypotheses with confidence scores; Ori Small reasons over those
-results rather than pretending its text-only weights directly see pixels.
-"""
+"""Grounded image classification and COCO object detection for Ori."""
 from __future__ import annotations
 
 import io
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -16,14 +12,45 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 VISION_MODEL_FILE = "mobilenet_v3_small.weights.h5"
 VISION_LABELS_FILE = "imagenet_class_index.json"
+DETECTOR_DIRECTORY = "efficientdet-lite0"
 IMAGE_SIDE = 224
+DETECTOR_MAX_SIDE = 512
 MAX_IMAGE_BYTES = 3.5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
+MAX_OBJECT_DETECTIONS = 20
+OBJECT_SCORE_THRESHOLD = 0.20
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
+# COCO category IDs are sparse; these IDs match the EfficientDet-Lite0
+# COCO 2017 label map and are not array offsets.
+COCO_LABELS = {
+    1: "person", 2: "bicycle", 3: "car", 4: "motorcycle", 5: "airplane",
+    6: "bus", 7: "train", 8: "truck", 9: "boat", 10: "traffic light",
+    11: "fire hydrant", 13: "stop sign", 14: "parking meter", 15: "bench",
+    16: "bird", 17: "cat", 18: "dog", 19: "horse", 20: "sheep",
+    21: "cow", 22: "elephant", 23: "bear", 24: "zebra", 25: "giraffe",
+    27: "backpack", 28: "umbrella", 31: "handbag", 32: "tie",
+    33: "suitcase", 34: "frisbee", 35: "skis", 36: "snowboard",
+    37: "sports ball", 38: "kite", 39: "baseball bat", 40: "baseball glove",
+    41: "skateboard", 42: "surfboard", 43: "tennis racket", 44: "bottle",
+    46: "wine glass", 47: "cup", 48: "fork", 49: "knife", 50: "spoon",
+    51: "bowl", 52: "banana", 53: "apple", 54: "sandwich", 55: "orange",
+    56: "broccoli", 57: "carrot", 58: "hot dog", 59: "pizza", 60: "donut",
+    61: "cake", 62: "chair", 63: "couch", 64: "potted plant", 65: "bed",
+    67: "dining table", 70: "toilet", 72: "tv", 73: "laptop", 74: "mouse",
+    75: "remote", 76: "keyboard", 77: "cell phone", 78: "microwave",
+    79: "oven", 80: "toaster", 81: "sink", 82: "refrigerator", 84: "book",
+    85: "clock", 86: "vase", 87: "scissors", 88: "teddy bear",
+    89: "hair drier", 90: "toothbrush",
+}
 
-def load_vision_bundle(root: str | Path):
-    """Load only locally prepared weights and labels; never downloads at runtime."""
+
+def _as_numpy(value: Any) -> np.ndarray:
+    return np.asarray(value.numpy() if hasattr(value, "numpy") else value)
+
+
+def load_vision_bundle(root: str | Path) -> dict[str, Any] | None:
+    """Load locally prepared weights; user inference never downloads models."""
     directory = Path(root)
     weights_path = directory / VISION_MODEL_FILE
     labels_path = directory / VISION_LABELS_FILE
@@ -46,7 +73,7 @@ def load_vision_bundle(root: str | Path):
 
     import tensorflow as tf
 
-    model = tf.keras.applications.MobileNetV3Small(
+    classifier = tf.keras.applications.MobileNetV3Small(
         input_shape=(IMAGE_SIDE, IMAGE_SIDE, 3),
         alpha=1.0,
         minimalistic=False,
@@ -54,18 +81,37 @@ def load_vision_bundle(root: str | Path):
         weights=None,
         include_preprocessing=True,
     )
-    model.load_weights(weights_path)
-    return model, labels
+    classifier.load_weights(weights_path)
+
+    detector = None
+    detector_error = None
+    detector_path = directory / DETECTOR_DIRECTORY
+    if (detector_path / "saved_model.pb").is_file():
+        try:
+            loaded_detector = tf.saved_model.load(str(detector_path))
+            # TF Hub's EfficientDet module is callable. Keep the serving
+            # signature as a fallback for SavedModels exposing signatures only.
+            detector = loaded_detector
+            if not callable(detector):
+                detector = loaded_detector.signatures.get("serving_default")
+            if detector is None:
+                raise ValueError("SavedModel has no callable detector or serving_default signature.")
+        except Exception as exc:
+            detector_error = type(exc).__name__
+    else:
+        detector_error = "missing-detector-artifact"
+
+    return {
+        "classifier": classifier,
+        "labels": labels,
+        "detector": detector,
+        "detector_load_error": detector_error,
+    }
 
 
-def classify_image_bytes(
-    bundle: tuple[Any, dict[int, str]],
-    image_bytes: bytes,
-) -> dict[str, Any]:
+def _decode_image(image_bytes: bytes) -> Image.Image:
     if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
         raise ValueError("Image is empty or exceeds the 3.5 MB recognition limit.")
-    model, labels = bundle
-
     try:
         with Image.open(io.BytesIO(image_bytes)) as source:
             if source.format not in ALLOWED_FORMATS:
@@ -74,36 +120,140 @@ def classify_image_bytes(
             if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
                 raise ValueError("Image dimensions are invalid or exceed the 20-megapixel limit.")
             source.verify()
-
         with Image.open(io.BytesIO(image_bytes)) as source:
-            image = ImageOps.exif_transpose(source).convert("RGB")
-            image = ImageOps.fit(image, (IMAGE_SIDE, IMAGE_SIDE), method=Image.Resampling.BICUBIC)
-            pixels = np.asarray(image, dtype=np.float32)[np.newaxis, ...]
+            return ImageOps.exif_transpose(source).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("The uploaded image could not be decoded safely.") from exc
 
-    output = model(pixels, training=False)
-    scores = np.asarray(output.numpy() if hasattr(output, 'numpy') else output)[0]
+
+def _detect_objects(detector: Any, image: Image.Image) -> list[dict[str, Any]]:
+    image = image.copy()
+    image.thumbnail((DETECTOR_MAX_SIDE, DETECTOR_MAX_SIDE), Image.Resampling.BICUBIC)
+    pixels = np.asarray(image, dtype=np.uint8)[np.newaxis, ...]
+    try:
+        output = detector(pixels)
+    except Exception as exc:
+        raise ValueError(f"Object detector inference failed: {type(exc).__name__}.") from exc
+    if not isinstance(output, dict):
+        raise ValueError("Object detector returned an unsupported output structure.")
+
+    required = ("detection_boxes", "detection_scores", "detection_classes", "num_detections")
+    if any(key not in output for key in required):
+        raise ValueError("Object detector output is missing required detection tensors.")
+
+    boxes = _as_numpy(output["detection_boxes"])
+    scores = _as_numpy(output["detection_scores"])
+    classes = _as_numpy(output["detection_classes"])
+    count_values = _as_numpy(output["num_detections"]).reshape(-1)
+    if not count_values.size:
+        raise ValueError("Object detector returned an empty detection count.")
+
+    boxes = boxes[0] if boxes.ndim == 3 else boxes
+    scores = scores[0] if scores.ndim == 2 else scores
+    classes = classes[0] if classes.ndim == 2 else classes
+    boxes = np.asarray(boxes).reshape(-1, 4)
+    scores = np.asarray(scores).reshape(-1)
+    classes = np.asarray(classes).reshape(-1)
+    raw_count = float(count_values[0])
+    if not math.isfinite(raw_count) or raw_count < 0:
+        raise ValueError("Object detector returned an invalid detection count.")
+    count = min(int(raw_count), len(boxes), len(scores), len(classes))
+
+    detections: list[dict[str, Any]] = []
+    for index in range(count):
+        score = float(scores[index])
+        class_value = float(classes[index])
+        if not math.isfinite(score) or not OBJECT_SCORE_THRESHOLD <= score <= 1.0:
+            continue
+        if not math.isfinite(class_value):
+            continue
+        if not class_value.is_integer():
+            continue
+        class_id = int(class_value)
+        label = COCO_LABELS.get(class_id)
+        if label is None:
+            continue
+
+        ymin, xmin, ymax, xmax = (float(value) for value in boxes[index])
+        coords = (ymin, xmin, ymax, xmax)
+        if not all(math.isfinite(value) and 0.0 <= value <= 1.0 for value in coords):
+            continue
+        if ymin >= ymax or xmin >= xmax:
+            continue
+
+        detections.append({
+            "label": label,
+            "score": round(score, 5),
+            "box": {
+                "ymin": round(ymin, 5),
+                "xmin": round(xmin, 5),
+                "ymax": round(ymax, 5),
+                "xmax": round(xmax, 5),
+            },
+        })
+        if len(detections) >= MAX_OBJECT_DETECTIONS:
+            break
+    return detections
+
+
+def classify_image_bytes(
+    bundle: dict[str, Any] | tuple[Any, dict[int, str]],
+    image_bytes: bytes,
+) -> dict[str, Any]:
+    image = _decode_image(image_bytes)
+    # Tuple support is kept for third-party callers/tests that only have the
+    # original classifier model. Production bundles use the three-part dict.
+    if isinstance(bundle, tuple):
+        classifier, labels = bundle
+        detector = None
+    else:
+        classifier = bundle["classifier"]
+        labels = bundle["labels"]
+        detector = bundle.get("detector")
+
+    classifier_image = ImageOps.fit(
+        image,
+        (IMAGE_SIDE, IMAGE_SIDE),
+        method=Image.Resampling.BICUBIC,
+    )
+    pixels = np.asarray(classifier_image, dtype=np.float32)[np.newaxis, ...]
+    output = classifier(pixels, training=False)
+    scores = _as_numpy(output)[0]
     if scores.shape != (1000,) or not np.all(np.isfinite(scores)):
-        raise ValueError("Image recognition returned invalid classification scores.")
+        raise ValueError("Image classification returned invalid scores.")
 
     top_indices = np.argsort(scores)[-5:][::-1]
     predictions = [
-        {
-            "label": labels[int(index)],
-            "confidence": round(float(scores[int(index)]), 5),
-        }
+        {"label": labels[int(index)], "confidence": round(float(scores[int(index)]), 5)}
         for index in top_indices
     ]
-    if not predictions or predictions[0]["confidence"] < 0:
-        raise ValueError("Image recognition did not return valid predictions.")
+
+    objects: list[dict[str, Any]] = []
+    detection_error = None
+    if detector is not None:
+        try:
+            objects = _detect_objects(detector, image)
+        except (TypeError, ValueError, IndexError, OverflowError) as exc:
+            detection_error = str(exc)[:240]
+
+    limitations = [
+        "Whole-image labels are candidate predictions, not guaranteed captions.",
+        "Object boxes are approximate normalized image coordinates, not physical measurements.",
+        "The detector is limited to its COCO-trained object categories.",
+        "These models do not perform OCR or identify a person's identity.",
+    ]
+    if detector is None:
+        limitations.append("The object-detection model is not loaded in this runtime.")
+    if detection_error:
+        limitations.append("Object detection did not complete for this image.")
 
     return {
         "model": "mobilenet-v3-small-imagenet",
-        "task": "single-label-image-classification",
+        "detector_model": "efficientdet-lite0-coco" if detector is not None and not detection_error else None,
+        "task": "image-classification-and-object-detection",
         "predictions": predictions,
-        "limitations": [
-            "Predictions are candidate labels, not a guaranteed description.",
-            "This model does not perform OCR, object localization, face identification, or precise dimension measurement.",
-        ],
+        "objects": objects,
+        "object_detection_available": detector is not None,
+        "object_detection_completed": detector is not None and detection_error is None,
+        "limitations": limitations,
     }

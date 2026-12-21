@@ -269,8 +269,14 @@ fi
 # prepared once and restored from Render's persistent build cache; this does
 # not rebuild Ori Core or Ori Small and never downloads weights at inference.
 vision_artifacts_complete() {
+  [[ -s "${CACHE_DIR}/artifacts/ori-vision/mobilenet_v3_small.weights.h5" \
+      && -s "${CACHE_DIR}/artifacts/ori-vision/imagenet_class_index.json" \
+      && -s "${CACHE_DIR}/artifacts/ori-vision/efficientdet-lite0/saved_model.pb" ]]
+}
+local_vision_artifacts_complete() {
   [[ -s "artifacts/ori-vision/mobilenet_v3_small.weights.h5" \
-      && -s "artifacts/ori-vision/imagenet_class_index.json" ]]
+      && -s "artifacts/ori-vision/imagenet_class_index.json" \
+      && -s "artifacts/ori-vision/efficientdet-lite0/saved_model.pb" ]]
 }
 
 if [[ "${ORI_PREPARE_VISION:-true}" == "true" ]]; then
@@ -282,15 +288,19 @@ if [[ "${ORI_PREPARE_VISION:-true}" == "true" ]]; then
 
   VISION_MARKER="${CACHE_DIR}/vision-bootstrap/${VISION_REVISION}.done"
   if vision_artifacts_complete; then
-    echo "Local Ori vision model artifacts are available."
+    echo "Restoring cached Ori classification and object-detection artifacts."
+    rm -rf artifacts/ori-vision
+    cp -a "${CACHE_DIR}/artifacts/ori-vision" artifacts/ori-vision
   else
-    echo "Preparing MobileNetV3Small ImageNet vision artifacts..."
+    echo "Preparing MobileNetV3Small and EfficientDet-Lite0 vision artifacts..."
+    rm -rf artifacts/ori-vision
     python tensorflow_core/prepare_vision.py --output-dir artifacts/ori-vision
-    vision_artifacts_complete || { echo "ERROR: Ori vision artifacts are incomplete."; exit 1; }
+    local_vision_artifacts_complete || { echo "ERROR: Ori vision artifacts are incomplete."; exit 1; }
+    mkdir -p "${CACHE_DIR}/artifacts"
+    rm -rf "${CACHE_DIR}/artifacts/ori-vision"
+    cp -a artifacts/ori-vision "${CACHE_DIR}/artifacts/ori-vision"
   fi
-  mkdir -p "${CACHE_DIR}/artifacts" "$(dirname "${VISION_MARKER}")"
-  rm -rf "${CACHE_DIR}/artifacts/ori-vision"
-  cp -a artifacts/ori-vision "${CACHE_DIR}/artifacts/ori-vision"
+  mkdir -p "$(dirname "${VISION_MARKER}")"
   printf '%s\n' "${VISION_REVISION}" > "${VISION_MARKER}.tmp"
   mv "${VISION_MARKER}.tmp" "${VISION_MARKER}"
 else
