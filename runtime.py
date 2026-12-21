@@ -253,7 +253,7 @@ def run_specialized_task(text: str) -> tuple[str, str] | tuple[str, str, dict[st
                 "ori-3d",
             )
         try:
-            cad_source = compile_cad_plan(plan)
+            compile_cad_plan(plan)  # Enforce the compact parametric CAD language.
             validate_cad_solid_plan(plan)
         except ValueError as exc:
             logger.warning("3D worker CAD plan rejected: %s", exc)
@@ -261,9 +261,12 @@ def run_specialized_task(text: str) -> tuple[str, str] | tuple[str, str, dict[st
                 "Ori 3D produced geometry that failed the CAD quality checks, so I rejected it instead of presenting an invalid model.",
                 "ori-3d",
             )
+        # The worker proposes a declarative plan only. Platform sends it to
+        # Ori VM's isolated OpenCascade kernel for real CAD build and export checks.
         return (
-            "Generated parametric 3D model source:\n\n" + cad_source,
+            "Ori 3D created a preliminary parametric plan. It still needs the Ori VM CAD kernel's geometry and export checks.",
             "ori-3d",
+            plan,
         )
 
     return result, "ori-coder"
