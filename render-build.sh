@@ -65,15 +65,15 @@ cache_base_models() {
 
 worker_artifacts_complete() {
   local model_name="$1"
-  [[ -f "\${CACHE_DIR}/artifacts/\${model_name}/config.json" \
-      && -f "\${CACHE_DIR}/artifacts/\${model_name}/ori_tokenizer.model" \
-      && -f "\${CACHE_DIR}/artifacts/\${model_name}/model.weights.h5" ]]
+  [[ -f "${CACHE_DIR}/artifacts/${model_name}/config.json" \
+      && -f "${CACHE_DIR}/artifacts/${model_name}/ori_tokenizer.model" \
+      && -f "${CACHE_DIR}/artifacts/${model_name}/model.weights.h5" ]]
 }
 
 cache_specialist_models() {
   echo "Saving specialist worker artifacts into Render's build cache..."
-  mkdir -p "\${CACHE_DIR}/artifacts"
-  local selected="\${ORI_SPECIALIST_WORKER:-coder}"
+  mkdir -p "${CACHE_DIR}/artifacts"
+  local selected="${ORI_SPECIALIST_WORKER:-coder}"
   local required=""
   case "$selected" in
     coder) required="ori-coder" ;;
@@ -83,18 +83,18 @@ cache_specialist_models() {
   esac
 
   for model_name in ori-coder ori-3d; do
-    if [[ ! -f "artifacts/\${model_name}/config.json" \
-          || ! -f "artifacts/\${model_name}/ori_tokenizer.model" \
-          || ! -f "artifacts/\${model_name}/model.weights.h5" ]]; then
+    if [[ ! -f "artifacts/${model_name}/config.json" \
+          || ! -f "artifacts/${model_name}/ori_tokenizer.model" \
+          || ! -f "artifacts/${model_name}/model.weights.h5" ]]; then
       if [[ "$required" == "$model_name" || "$required" == "all" ]]; then
-        echo "ERROR: Required \${model_name} training did not produce a complete artifact set."
+        echo "ERROR: Required ${model_name} training did not produce a complete artifact set."
         exit 1
       fi
-      echo "Optional \${model_name} artifacts are not present; leaving that worker unavailable."
+      echo "Optional ${model_name} artifacts are not present; leaving that worker unavailable."
       continue
     fi
-    rm -rf "\${CACHE_DIR}/artifacts/\${model_name}"
-    cp -a "artifacts/\${model_name}" "\${CACHE_DIR}/artifacts/\${model_name}"
+    rm -rf "${CACHE_DIR}/artifacts/${model_name}"
+    cp -a "artifacts/${model_name}" "${CACHE_DIR}/artifacts/${model_name}"
   done
 }
 
@@ -194,8 +194,8 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   fi
 
   SPECIALIST_MARKER="${CACHE_DIR}/specialist-bootstrap/${SPECIALIST_REVISION}.done"
-  if [[ -f "\${SPECIALIST_MARKER}" ]]; then
-    selected="\${ORI_SPECIALIST_WORKER:-coder}"
+  if [[ -f "${SPECIALIST_MARKER}" ]]; then
+    selected="${ORI_SPECIALIST_WORKER:-coder}"
     case "$selected" in
       coder)
         worker_artifacts_complete "ori-coder" || { echo "ERROR: Cached Ori Coder artifacts are incomplete."; exit 1; }
@@ -211,23 +211,23 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
         exit 1
         ;;
     esac
-    echo "Specialist bootstrap revision \${SPECIALIST_REVISION} was already processed; skipping training."
+    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} was already processed; skipping training."
   else
     echo "Explicitly authorized one-time specialist bootstrap..."
     if python tensorflow_core/train_specialists.py \
-      --tokenizer "\${LM_DIR}/ori_tokenizer.model" \
+      --tokenizer "${LM_DIR}/ori_tokenizer.model" \
       --output-root artifacts \
-      --worker "\${ORI_SPECIALIST_WORKER:-coder}" \
-      --code-epochs "\${ORI_CODER_EPOCHS:-10}" \
-      --cad-epochs "\${ORI_3D_EPOCHS:-10}"; then
+      --worker "${ORI_SPECIALIST_WORKER:-coder}" \
+      --code-epochs "${ORI_CODER_EPOCHS:-10}" \
+      --cad-epochs "${ORI_3D_EPOCHS:-10}"; then
       cache_specialist_models
 
-      mkdir -p "$(dirname "\${SPECIALIST_MARKER}")"
-      printf '%s\n' "\${SPECIALIST_REVISION}" > "\${SPECIALIST_MARKER}.tmp"
-      mv "\${SPECIALIST_MARKER}.tmp" "\${SPECIALIST_MARKER}"
-      echo "Specialist bootstrap revision \${SPECIALIST_REVISION} completed and recorded."
+      mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
+      printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+      mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
+      echo "Specialist bootstrap revision ${SPECIALIST_REVISION} completed and recorded."
     else
-      if [[ "\${ORI_SPECIALIST_WORKER:-coder}" == "3d" ]]; then
+      if [[ "${ORI_SPECIALIST_WORKER:-coder}" == "3d" ]]; then
         echo "WARNING: Ori 3D did not pass its geometry quality gate."
         echo "No new 3D weights were cached; the worker remains unavailable."
         rm -rf artifacts/ori-3d
