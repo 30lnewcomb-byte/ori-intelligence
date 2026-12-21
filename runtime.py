@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from tensorflow_core.model import LABELS, OriCoreModel
 from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
-from tensorflow_core.chat_protocol import extract_json_object, format_system_prompt_hint, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call
+from tensorflow_core.chat_protocol import extract_json_object, format_system_prompt_hint, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call, response_looks_usable
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
 from tensorflow_core.specialized_workers import (
@@ -254,57 +254,6 @@ def run_specialized_task(text: str) -> tuple[str, str] | None:
     return result, "ori-coder"
 
 
-def response_looks_usable(text: str) -> bool:
-    stripped = text.strip()
-    if len(stripped) < 2:
-        return False
-    if stripped.startswith("//") or stripped.startswith("\\\\"):
-        return False
-    if any(ord(character) < 32 and character not in "\n\t" for character in stripped):
-        return False
-    letters = sum(character.isalpha() for character in stripped)
-    digits = sum(character.isdigit() for character in stripped)
-    punctuation = max(len(stripped) - letters - digits, 0)
-    if letters < 2 and punctuation > letters:
-        return False
-    if len(stripped) >= 12 and letters / len(stripped) < 0.18:
-        return False
-    words = stripped.split()
-    if len(words) >= 6:
-        repeated = sum(
-            1
-            for index in range(1, len(words))
-            if words[index].lower() == words[index - 1].lower()
-        )
-        if repeated >= 2:
-            return False
-    code_like = (
-        "```" in stripped
-        or stripped.startswith(("{", "[", "<"))
-        or " = " in stripped
-        or "def " in stripped
-        or "const " in stripped
-        or "function " in stripped
-        or "\n" in stripped
-    )
-    if not code_like:
-        has_letter_underscore_letter = any(
-            stripped[index] == "_"
-            and stripped[index - 1].isalpha()
-            and stripped[index + 1].isalpha()
-            for index in range(1, len(stripped) - 1)
-        )
-        if has_letter_underscore_letter:
-            return False
-        punctuation_run = 0
-        for character in stripped:
-            if character in "!?.,:;":
-                punctuation_run += 1
-                if punctuation_run >= 3:
-                    return False
-            else:
-                punctuation_run = 0
-    return True
 def build_prompt(
     messages: list[ChatMessage],
     tools: list[dict[str, Any]] | None = None,
