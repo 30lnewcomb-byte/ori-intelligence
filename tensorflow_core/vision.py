@@ -233,8 +233,8 @@ def classify_image_bytes(
     if detector is not None:
         try:
             objects = _detect_objects(detector, image)
-        except ValueError as exc:
-            detection_error = str(exc)
+        except (TypeError, ValueError, IndexError, OverflowError) as exc:
+            detection_error = str(exc)[:240]
 
     limitations = [
         "Whole-image labels are candidate predictions, not guaranteed captions.",
