@@ -1,9 +1,10 @@
 import io
 import json
+import tempfile
+import unittest
 from pathlib import Path
 
 import numpy as np
-import pytest
 from PIL import Image
 
 from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
@@ -27,33 +28,43 @@ class FakeModel:
         return values
 
 
-def test_classifier_returns_ranked_probabilities_and_caveats():
-    labels = {index: f"label {index}" for index in range(1000)}
-    result = classify_image_bytes((FakeModel(), labels), image_bytes())
-    assert result["task"] == "single-label-image-classification"
-    assert result["predictions"][0] == {"label": "label 281", "confidence": 0.8}
-    assert len(result["predictions"]) == 5
-    assert result["limitations"]
+class VisionClassifierTests(unittest.TestCase):
+    def setUp(self):
+        self.bundle = (
+            FakeModel(),
+            {index: f"label {index}" for index in range(1000)},
+        )
+
+    def test_classifier_returns_ranked_probabilities_and_caveats(self):
+        result = classify_image_bytes(self.bundle, image_bytes())
+        self.assertEqual(result["task"], "single-label-image-classification")
+        self.assertEqual(result["predictions"][0], {"label": "label 281", "confidence": 0.8})
+        self.assertEqual(len(result["predictions"]), 5)
+        self.assertTrue(result["limitations"])
+
+    def test_classifier_rejects_unsupported_image_format(self):
+        with self.assertRaises(ValueError):
+            classify_image_bytes(self.bundle, image_bytes("BMP"))
+
+    def test_classifier_rejects_invalid_image_bytes(self):
+        with self.assertRaises(ValueError):
+            classify_image_bytes(self.bundle, b"not an image")
+
+    def test_loader_requires_complete_local_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(load_vision_bundle(Path(directory)))
+
+    def test_loader_rejects_incomplete_class_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "mobilenet_v3_small.weights.h5").write_bytes(b"weights")
+            (root / "imagenet_class_index.json").write_text(
+                json.dumps({"0": [0, "label"]}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_vision_bundle(root)
 
 
-def test_classifier_rejects_unsupported_image_format():
-    labels = {index: f"label {index}" for index in range(1000)}
-    with pytest.raises(ValueError):
-        classify_image_bytes((FakeModel(), labels), image_bytes("BMP"))
-
-
-def test_classifier_rejects_invalid_image_bytes():
-    labels = {index: f"label {index}" for index in range(1000)}
-    with pytest.raises(ValueError):
-        classify_image_bytes((FakeModel(), labels), b"not an image")
-
-
-def test_loader_requires_complete_local_artifacts(tmp_path: Path):
-    assert load_vision_bundle(tmp_path) is None
-
-
-def test_loader_rejects_incomplete_class_index(tmp_path: Path):
-    (tmp_path / "mobilenet_v3_small.weights.h5").write_bytes(b"weights")
-    (tmp_path / "imagenet_class_index.json").write_text(json.dumps({"0": [0, "label"]}))
-    with pytest.raises(ValueError):
-        load_vision_bundle(tmp_path)
+if __name__ == "__main__":
+    unittest.main()
