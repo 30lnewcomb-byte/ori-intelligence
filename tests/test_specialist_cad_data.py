@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tensorflow_core.cad_compiler import compile_cad_plan
+from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
 from tensorflow_core.cad_training_data import cad_eval_examples, cad_examples
 
 
@@ -20,6 +20,7 @@ class SpecialistCadDataTests(unittest.TestCase):
                 plan = json.loads(target)
                 source = compile_cad_plan(plan)
                 self.assertIn("$fn = 48;", source)
+                validate_cad_solid_plan(json.loads(target))
 
     def test_held_out_examples_are_separate_and_compile(self):
         training_prompts = {prompt for prompt, _ in cad_examples()}
