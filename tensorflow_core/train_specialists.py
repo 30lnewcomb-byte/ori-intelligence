@@ -14,9 +14,16 @@ from pathlib import Path
 import numpy as np
 import tensorflow as tf
 
-from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-from cad_compiler import compile_cad_plan
-from chat_protocol import extract_json_object
+try:
+    # Direct script execution from the tensorflow_core directory.
+    from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
+    from cad_compiler import compile_cad_plan
+    from chat_protocol import extract_json_object
+except ModuleNotFoundError:
+    # Package import from the repository root (used by the regression tests).
+    from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
+    from tensorflow_core.cad_compiler import compile_cad_plan
+    from tensorflow_core.chat_protocol import extract_json_object
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
