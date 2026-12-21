@@ -247,7 +247,7 @@ def run_specialized_task(text: str) -> tuple[str, str] | None:
                 "ori-3d",
             )
         return (
-            "Generated parametric 3D model source:\\n\\n" + cad_source,
+            "Generated parametric 3D model source:\n\n" + cad_source,
             "ori-3d",
         )
 
