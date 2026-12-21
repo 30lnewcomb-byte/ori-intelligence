@@ -269,8 +269,8 @@ fi
 # prepared once and restored from Render's persistent build cache; this does
 # not rebuild Ori Core or Ori Small and never downloads weights at inference.
 vision_artifacts_complete() {
-  [[ -s "${CACHE_DIR}/artifacts/ori-vision/mobilenet_v3_small.weights.h5" \
-      && -s "${CACHE_DIR}/artifacts/ori-vision/imagenet_class_index.json" ]]
+  [[ -s "artifacts/ori-vision/mobilenet_v3_small.weights.h5" \
+      && -s "artifacts/ori-vision/imagenet_class_index.json" ]]
 }
 
 if [[ "${ORI_PREPARE_VISION:-true}" == "true" ]]; then
