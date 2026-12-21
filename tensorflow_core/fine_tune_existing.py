@@ -333,27 +333,30 @@ def main() -> None:
     parser.add_argument("--small-replay-data", default="tensorflow_core/data/ori_training_expanded.jsonl")
     parser.add_argument("--small-eval-data", default="tensorflow_core/data/ori_eval_expanded.jsonl")
     parser.add_argument("--core-epochs", type=int, default=1)
+    parser.add_argument("--skip-core", action="store_true", help="Fine-tune only Ori Small and leave Ori Core unchanged.")
     parser.add_argument("--small-epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
 
-    if not 1 <= args.core_epochs <= 2 or not 1 <= args.small_epochs <= 2:
-        raise ValueError("Incremental fine-tuning is limited to 1-2 epochs per model.")
+    if (not args.skip_core and not 1 <= args.core_epochs <= 2) or not 1 <= args.small_epochs <= 2:
+        raise ValueError("Incremental fine-tuning is limited to 1-2 epochs per selected model.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
 
     random.seed(args.seed)
     tf.keras.utils.set_random_seed(args.seed)
 
-    core_result = train_core(
-        Path(args.core_input),
-        Path(args.core_output),
-        Path(args.core_data),
-        epochs=args.core_epochs,
-        batch_size=args.batch_size,
-    )
+    core_result = None
+    if not args.skip_core:
+        core_result = train_core(
+            Path(args.core_input),
+            Path(args.core_output),
+            Path(args.core_data),
+            epochs=args.core_epochs,
+            batch_size=args.batch_size,
+        )
     small_result = train_small(
         Path(args.small_input_dir),
         Path(args.small_output_dir),
