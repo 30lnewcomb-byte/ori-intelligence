@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import tensorflow as tf
 from PIL import Image
 
 from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
@@ -25,7 +24,7 @@ class FakeModel:
         values[0, 285] = 0.05
         values[0, 286] = 0.03
         values[0, 280] = 0.02
-        return tf.convert_to_tensor(values)
+        return values
 
 
 def test_classifier_returns_ranked_probabilities_and_caveats():
