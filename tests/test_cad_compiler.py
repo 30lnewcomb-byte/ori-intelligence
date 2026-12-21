@@ -158,10 +158,6 @@ class CadCompilerTests(unittest.TestCase):
             validate_cad_solid_plan(plan)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_expanded_primitives_and_finishing_operations_validate(self):
         plans = [
             {"operations": [{"kind": "sphere", "radius": 11}]},
@@ -189,3 +185,7 @@ if __name__ == "__main__":
             validate_cad_plan({"operations": [{"kind": "sphere", "radius": 0}]})
         with self.assertRaisesRegex(ValueError, "At least one cone radius"):
             validate_cad_plan({"operations": [{"kind": "cone", "radius1": 0, "radius2": 0, "height": 10}]})
+
+
+if __name__ == "__main__":
+    unittest.main()
