@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from tensorflow_core.cad_plan_validation import validate_cad_plan
+
 MAX_OPERATIONS = 128
 MAX_MESH_VERTICES = 5000
 MAX_MESH_FACES = 10000
@@ -313,7 +315,7 @@ def validate_cad_solid_plan(plan: dict[str, Any]) -> None:
                     raise ValueError("Mesh solid encloses zero volume.")
 
             return
-        if kind in {"translate", "rotate"}:
+        if kind in {"translate", "rotate", "fillet", "chamfer"}:
             check_shape(shape.get("shape"), depth + 1)
         elif kind in {"union", "difference"}:
             children = shape.get("shapes")
@@ -321,7 +323,7 @@ def validate_cad_solid_plan(plan: dict[str, Any]) -> None:
                 raise ValueError(f"{kind} solid needs child shapes.")
             for child in children:
                 check_shape(child, depth + 1)
-        elif kind not in {"cube", "cylinder"}:
+        elif kind not in {"cube", "cylinder", "sphere", "cone", "extruded_polygon"}:
             raise ValueError(f"Unsupported solid operation: {kind!r}")
 
     for operation in operations:
