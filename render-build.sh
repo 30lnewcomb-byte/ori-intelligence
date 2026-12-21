@@ -46,7 +46,7 @@ restore_cached_models() {
   rm -rf "${LM_DIR}"
   cp -a "${CACHE_DIR}/artifacts/ori-small" "${LM_DIR}"
 
-  for model_name in ori-coder ori-3d; do
+  for model_name in ori-coder ori-3d ori-vision; do
     rm -rf "artifacts/${model_name}"
     if [[ -d "${CACHE_DIR}/artifacts/${model_name}" ]]; then
       cp -a "${CACHE_DIR}/artifacts/${model_name}" "artifacts/${model_name}"
@@ -262,6 +262,39 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   fi
 else
   echo "Specialist bootstrap is disabled; restoring only previously cached workers."
+fi
+
+
+# The image model is a local, fixed pretrained ImageNet classifier. It is
+# prepared once and restored from Render's persistent build cache; this does
+# not rebuild Ori Core or Ori Small and never downloads weights at inference.
+vision_artifacts_complete() {
+  [[ -s "artifacts/ori-vision/mobilenet_v3_small.weights.h5" \
+      && -s "artifacts/ori-vision/imagenet_class_index.json" ]]
+}
+
+if [[ "${ORI_PREPARE_VISION:-true}" == "true" ]]; then
+  VISION_REVISION="${ORI_VISION_BOOTSTRAP_REVISION:-ori-vision-imagenet-v1}"
+  if [[ ! "${VISION_REVISION}" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
+    echo "ERROR: ORI_VISION_BOOTSTRAP_REVISION must be 1-64 safe characters."
+    exit 1
+  fi
+
+  VISION_MARKER="${CACHE_DIR}/vision-bootstrap/${VISION_REVISION}.done"
+  if vision_artifacts_complete; then
+    echo "Local Ori vision model artifacts are available."
+  else
+    echo "Preparing MobileNetV3Small ImageNet vision artifacts..."
+    python tensorflow_core/prepare_vision.py --output-dir artifacts/ori-vision
+    vision_artifacts_complete || { echo "ERROR: Ori vision artifacts are incomplete."; exit 1; }
+  fi
+  mkdir -p "${CACHE_DIR}/artifacts" "$(dirname "${VISION_MARKER}")"
+  rm -rf "${CACHE_DIR}/artifacts/ori-vision"
+  cp -a artifacts/ori-vision "${CACHE_DIR}/artifacts/ori-vision"
+  printf '%s\n' "${VISION_REVISION}" > "${VISION_MARKER}.tmp"
+  mv "${VISION_MARKER}.tmp" "${VISION_MARKER}"
+else
+  echo "Ori vision bootstrap is disabled; using cached artifacts if available."
 fi
 
 echo "Ori Intelligence model preparation completed."

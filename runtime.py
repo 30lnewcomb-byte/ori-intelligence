@@ -27,6 +27,7 @@ from tensorflow_core.specialized_workers import (
     generate_worker,
     load_worker,
 )
+from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
 
 
 APP_VERSION = "0.2.0"
@@ -48,6 +49,7 @@ def process_profile() -> dict[str, Any]:
 MODEL_DIR = Path(os.getenv("ORI_MODEL_DIR", "models"))
 LM_DIR = Path(os.getenv("ORI_LM_DIR", "artifacts/ori-small"))
 WORKER_ROOT = Path(os.getenv("ORI_WORKER_ROOT", "artifacts"))
+VISION_ROOT = WORKER_ROOT / "ori-vision"
 API_KEY = os.getenv("ORI_INTELLIGENCE_API_KEY", "").strip()
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -84,6 +86,11 @@ class ChatRequest(BaseModel):
 class TitleRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=6)
     prompt: str = Field(min_length=1, max_length=8000)
+
+
+class VisionRequest(BaseModel):
+    image_base64: str = Field(min_length=1, max_length=4_950_000)
+    content_type: str = Field(min_length=1, max_length=64)
 
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -127,16 +134,22 @@ def load_language_model() -> tuple[OriLanguageModel, OriTokenizer] | None:
 CORE_MODEL: OriCoreModel | None = None
 LANGUAGE_MODEL: tuple[OriLanguageModel, OriTokenizer] | None = None
 SPECIALIZED_WORKERS: dict[str, LoadedWorker] = {}
+VISION_BUNDLE: tuple[tf.keras.Model, dict[int, str]] | None = None
 _MODEL_LOAD_LOCK = Lock()
 _MODEL_LOAD_STARTED = False
 
 
 def load_models_in_background() -> None:
-    global CORE_MODEL, LANGUAGE_MODEL, SPECIALIZED_WORKERS
+    global CORE_MODEL, LANGUAGE_MODEL, SPECIALIZED_WORKERS, VISION_BUNDLE
     logger.info("Starting background TensorFlow model loading.")
     core = load_core_model()
     language = load_language_model()
     workers: dict[str, LoadedWorker] = {}
+    vision_bundle = None
+    try:
+        vision_bundle = load_vision_bundle(VISION_ROOT)
+    except Exception:
+        logger.exception("Failed to load Ori's local image-recognition model")
     for worker_id, spec in WORKERS.items():
         worker = load_worker(
             type(spec)(
@@ -151,10 +164,12 @@ def load_models_in_background() -> None:
         CORE_MODEL = core
         LANGUAGE_MODEL = language
         SPECIALIZED_WORKERS = workers
+        VISION_BUNDLE = vision_bundle
     logger.info(
-        "TensorFlow model loading complete: core=%s language=%s workers=%s",
+        "TensorFlow model loading complete: core=%s language=%s vision=%s workers=%s",
         core is not None,
         language is not None,
+        vision_bundle is not None,
         ",".join(sorted(workers)) or "none",
     )
 
@@ -205,7 +220,7 @@ def detect_specialized_task(text: str) -> str | None:
     return None
 
 
-def run_specialized_task(text: str) -> tuple[str, str] | None:
+def run_specialized_task(text: str) -> tuple[str, str] | tuple[str, str, dict[str, Any]] | None:
     worker_id = detect_specialized_task(text)
     if worker_id is None:
         return None
@@ -238,7 +253,7 @@ def run_specialized_task(text: str) -> tuple[str, str] | None:
                 "ori-3d",
             )
         try:
-            cad_source = compile_cad_plan(plan)
+            compile_cad_plan(plan)  # Enforce the compact parametric CAD language.
             validate_cad_solid_plan(plan)
         except ValueError as exc:
             logger.warning("3D worker CAD plan rejected: %s", exc)
@@ -246,9 +261,12 @@ def run_specialized_task(text: str) -> tuple[str, str] | None:
                 "Ori 3D produced geometry that failed the CAD quality checks, so I rejected it instead of presenting an invalid model.",
                 "ori-3d",
             )
+        # The worker proposes a declarative plan only. Platform sends it to
+        # Ori VM's isolated OpenCascade kernel for real CAD build and export checks.
         return (
-            "Generated parametric 3D model source:\n\n" + cad_source,
+            "Ori 3D created a preliminary parametric plan. It still needs the Ori VM CAD kernel's geometry and export checks.",
             "ori-3d",
+            plan,
         )
 
     return result, "ori-coder"
@@ -339,6 +357,7 @@ def metrics(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "models": {
             "ori-core": {"loaded": CORE_MODEL is not None},
             "ori-small": {"loaded": LANGUAGE_MODEL is not None},
+            "ori-vision": {"loaded": VISION_BUNDLE is not None, "task": "single-label-image-classification"},
             "ori-coder": {"loaded": "coding" in SPECIALIZED_WORKERS},
             "ori-3d": {"loaded": "3d" in SPECIALIZED_WORKERS},
         },
@@ -358,6 +377,8 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "core_model_loaded": CORE_MODEL is not None,
         "language_model_loaded": LANGUAGE_MODEL is not None,
         "language_model_id": "ori-small" if LANGUAGE_MODEL is not None else None,
+        "vision_model_loaded": VISION_BUNDLE is not None,
+        "vision_model_id": "mobilenet-v3-small-imagenet" if VISION_BUNDLE is not None else None,
         "workers_loaded": sorted(SPECIALIZED_WORKERS),
     }
 
@@ -382,6 +403,15 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
             "parameters": "compact",
         },
         {
+            "id": "ori-vision",
+            "version": APP_VERSION,
+            "framework": "tensorflow",
+            "task": "single-label-image-classification",
+            "status": "ready" if VISION_BUNDLE is not None else "registered",
+            "trained_on": "ImageNet pretrained weights",
+            "limitations": ["No OCR", "No object localization", "No face identification"],
+        },
+        {
             "id": "ori-coder",
             "version": APP_VERSION,
             "framework": "tensorflow",
@@ -400,6 +430,28 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
     ]
     return {"models": entries}
 
+
+
+
+@app.post("/v1/vision/recognize")
+def recognize_image(payload: VisionRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
+    """Classify one uploaded image with the locally loaded MobileNet model."""
+    global VISION_BUNDLE
+    if VISION_BUNDLE is None:
+        raise HTTPException(status_code=503, detail="Ori's image-recognition model is not prepared or loaded.")
+    if payload.content_type.lower().strip() not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Image recognition accepts JPEG, PNG, and WebP only.")
+    import base64
+    import binascii
+    try:
+        raw = base64.b64decode(payload.image_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(status_code=400, detail="Image content is not valid Base64.") from exc
+    try:
+        result = classify_image_bytes(VISION_BUNDLE, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result
 
 @app.post("/v1/predict", response_model=PredictResponse)
 def predict(payload: PredictRequest, _: None = Depends(require_api_key)) -> PredictResponse:
@@ -436,10 +488,14 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         else run_specialized_task(latest_user)
     )
     if specialized is not None:
-        content, worker_id = specialized
+        cad_plan = None
+        if len(specialized) == 3:
+            content, worker_id, cad_plan = specialized
+        else:
+            content, worker_id = specialized
         output_tokens = len(LANGUAGE_MODEL[1].encode(content, add_bos=False, add_eos=False)) if LANGUAGE_MODEL is not None else 0
         record_model_profile(worker_id, (time.perf_counter() - specialized_started) * 1000, output_tokens, True)
-        return {
+        result = {
             "content": content,
             "model": "ori-small",
             "version": APP_VERSION,
@@ -447,6 +503,9 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
             "finish_reason": "worker",
             "tool_calls": [],
         }
+        if cad_plan is not None:
+            result["cad_plan"] = cad_plan
+        return result
 
     if LANGUAGE_MODEL is None:
         raise HTTPException(status_code=503, detail="No trained Ori TensorFlow language model is loaded.")
