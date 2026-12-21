@@ -73,8 +73,6 @@ def validate_polygon(points: Any) -> None:
         - normalized[(i + 1) % len(normalized)][0] * normalized[i][1]
         for i in range(len(normalized))
     )
-    if abs(area_twice) <= 1e-8:
-        raise ValueError("Polygon area must be non-zero.")
 
     vertex_count = len(normalized)
     for i in range(vertex_count):
@@ -88,6 +86,9 @@ def validate_polygon(points: Any) -> None:
             c, d = normalized[j], normalized[(j + 1) % vertex_count]
             if _segments_intersect(a, b, c, d):
                 raise ValueError("Polygon outline must not self-intersect.")
+    if abs(area_twice) <= 1e-8:
+        raise ValueError("Polygon area must be non-zero.")
+
 
 
 def validate_cad_plan(plan: dict[str, Any]) -> None:
