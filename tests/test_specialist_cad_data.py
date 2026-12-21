@@ -31,6 +31,7 @@ class SpecialistCadDataTests(unittest.TestCase):
                 self.assertNotIn(prompt, training_prompts)
                 source = compile_cad_plan(json.loads(target))
                 self.assertIn("$fn = 48;", source)
+                validate_cad_solid_plan(json.loads(target))
 
 
 if __name__ == "__main__":
