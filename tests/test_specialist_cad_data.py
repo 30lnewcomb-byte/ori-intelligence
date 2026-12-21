@@ -4,7 +4,7 @@ import json
 import unittest
 
 from tensorflow_core.cad_compiler import compile_cad_plan
-from tensorflow_core.train_specialists import cad_eval_examples, cad_examples
+from tensorflow_core.cad_training_data import cad_eval_examples, cad_examples
 
 
 class SpecialistCadDataTests(unittest.TestCase):
