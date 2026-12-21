@@ -89,7 +89,7 @@ class TitleRequest(BaseModel):
 
 
 class VisionRequest(BaseModel):
-    image_base64: str = Field(min_length=1, max_length=4_800_000)
+    image_base64: str = Field(min_length=1, max_length=4_950_000)
     content_type: str = Field(min_length=1, max_length=64)
 
 
