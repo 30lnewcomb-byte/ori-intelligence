@@ -17,13 +17,13 @@ import tensorflow as tf
 try:
     # Direct script execution from the tensorflow_core directory.
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from cad_compiler import compile_cad_plan
+    from cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from chat_protocol import extract_json_object
     from cad_training_data import cad_examples, cad_eval_examples
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from tensorflow_core.cad_compiler import compile_cad_plan
+    from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples
 
@@ -163,6 +163,7 @@ def evaluate_cad_generation(
             if plan is None:
                 raise ValueError("No JSON CAD plan was generated.")
             compile_cad_plan(plan)
+            validate_cad_solid_plan(plan)
             valid = True
         except (TypeError, ValueError) as exc:
             valid = False
