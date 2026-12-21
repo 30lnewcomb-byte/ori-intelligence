@@ -162,7 +162,7 @@ def cad_examples() -> list[tuple[str, str]]:
         ("a square pyramid", {
             "operations": [{"kind": "mesh", "vertices": [
                 [-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0], [0, 0, 18],
-            ], "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]}],
+            ], "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2], [0, 2, 1]]}],
         }),
         ("a tetrahedron", {
             "operations": [{"kind": "mesh", "vertices": [
