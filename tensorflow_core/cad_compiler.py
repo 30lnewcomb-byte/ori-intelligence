@@ -214,13 +214,22 @@ def validate_cad_solid_plan(plan: dict[str, Any]) -> None:
             faces = shape.get("triangles")
             if not isinstance(vertices, list) or not isinstance(faces, list):
                 raise ValueError("Mesh solid needs vertices and triangles.")
+            if len(faces) < 4:
+                raise ValueError("Mesh solid needs at least four triangular faces.")
+            if len({tuple(vertex) for vertex in vertices}) != len(vertices):
+                raise ValueError("Mesh solid contains duplicate vertex coordinates.")
             edge_counts: dict[tuple[int, int], int] = {}
+            seen_faces: set[tuple[int, int, int]] = set()
             for face in faces:
                 if not isinstance(face, list) or len(face) != 3:
                     raise ValueError("Mesh solid faces must be triangles.")
                 a, b, c = face
                 if any(not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(vertices) for i in face):
                     raise ValueError("Mesh solid face index is outside the vertex list.")
+                face_key = tuple(sorted((a, b, c)))
+                if face_key in seen_faces:
+                    raise ValueError("Mesh solid contains a duplicate triangle.")
+                seen_faces.add(face_key)
                 pa, pb, pc = vertices[a], vertices[b], vertices[c]
                 u = [pb[i] - pa[i] for i in range(3)]
                 v = [pc[i] - pa[i] for i in range(3)]
