@@ -155,18 +155,22 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
       --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
+      --skip-core \
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json"
 
-    if [[ ! -f "${CANDIDATE_ROOT}/models/ori_core.keras" \
-          || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
+    if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
           || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
           || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
-      echo "ERROR: Incremental fine-tuning did not produce a complete candidate artifact set."
+      echo "ERROR: Ori Small fine-tuning did not produce a complete candidate artifact set."
       exit 1
     fi
 
-    echo "Incremental evaluation passed; installing the candidate-or-original outputs..."
-    cp "${CANDIDATE_ROOT}/models/ori_core.keras" "${CORE_MODEL}"
+    echo "Ori Small evaluation completed; installing the accepted candidate or original checkpoint..."
+    if [[ -f "${CANDIDATE_ROOT}/models/ori_core.keras" ]]; then
+      cp "${CANDIDATE_ROOT}/models/ori_core.keras" "${CORE_MODEL}"
+    else
+      echo "Ori Core was intentionally left unchanged."
+    fi
     rm -rf "${LM_DIR}"
     cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
     cache_base_models
