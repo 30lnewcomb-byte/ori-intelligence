@@ -8,8 +8,10 @@ only when its own held-out evaluation improves without a regression.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import random
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -153,6 +155,60 @@ def lm_eval_loss(
     return float((tf.reduce_sum(losses * mask) / denominator).numpy())
 
 
+
+def generation_quality(
+    model: OriLanguageModel,
+    tokenizer: OriTokenizer,
+    evaluation_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Score deterministic held-out answers for lexical relevance and readable form."""
+    scores: list[float] = []
+    usable_count = 0
+    details: list[dict[str, Any]] = []
+
+    for row in evaluation_rows:
+        prompt = str(row["prompt"]).strip()
+        expected = str(row["expected"]).strip()
+        generated, finish_reason = model.generate(
+            tokenizer,
+            f"User: {prompt} Ori:",
+            max_new_tokens=80,
+            temperature=0.0,
+            top_k=1,
+        )
+        output_words = re.findall(r"[a-z0-9]+", generated.casefold())
+        expected_words = re.findall(r"[a-z0-9]+", expected.casefold())
+        output_counts = Counter(output_words)
+        expected_counts = Counter(expected_words)
+        overlap = sum((output_counts & expected_counts).values())
+        precision = overlap / max(len(output_words), 1)
+        recall = overlap / max(len(expected_words), 1)
+        f1 = (2 * precision * recall / (precision + recall)) if precision + recall else 0.0
+
+        alpha_ratio = (
+            sum(character.isalpha() for character in generated) / max(len(generated), 1)
+        )
+        unique_ratio = len(set(output_words)) / max(len(output_words), 1)
+        usable = len(output_words) >= 3 and alpha_ratio >= 0.55 and unique_ratio >= 0.4
+        usable_count += int(usable)
+        scores.append(f1)
+        details.append({
+            "prompt": prompt,
+            "generated": generated[:500],
+            "token_f1": f1,
+            "usable": usable,
+            "finish_reason": finish_reason,
+        })
+
+    count = len(details)
+    return {
+        "examples": count,
+        "mean_word_f1": sum(scores) / max(count, 1),
+        "usable_rate": usable_count / max(count, 1),
+        "details": details,
+    }
+
+
 def train_small(
     base_dir: Path,
     output_dir: Path,
@@ -204,6 +260,7 @@ def train_small(
     eval_x, eval_y = make_lm_arrays(eval_texts, tokenizer, context)
 
     baseline_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
+    baseline_generation = generation_quality(model, tokenizer, eval_rows)
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
             learning_rate=1e-5,
@@ -221,11 +278,18 @@ def train_small(
         verbose=2,
     )
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
+    candidate_generation = generation_quality(model, tokenizer, eval_rows)
 
+    generation_improved = (
+        candidate_generation["mean_word_f1"] >= baseline_generation["mean_word_f1"] + 0.01
+        and candidate_generation["mean_word_f1"] >= 0.08
+        and candidate_generation["usable_rate"] >= 0.5
+    )
     accepted = (
         np.isfinite(candidate_loss)
         and np.isfinite(baseline_loss)
         and candidate_loss < baseline_loss
+        and generation_improved
     )
     if accepted:
         model.save_weights(output_dir / "model.weights.h5")
@@ -241,6 +305,9 @@ def train_small(
         "epochs_completed": len(history.history.get("loss", [])),
         "baseline_eval_loss": baseline_loss,
         "candidate_eval_loss": candidate_loss,
+        "baseline_generation_quality": baseline_generation,
+        "candidate_generation_quality": candidate_generation,
+        "generation_quality_improved": bool(generation_improved),
         "accepted": bool(accepted),
     }
 
@@ -333,27 +400,30 @@ def main() -> None:
     parser.add_argument("--small-replay-data", default="tensorflow_core/data/ori_training_expanded.jsonl")
     parser.add_argument("--small-eval-data", default="tensorflow_core/data/ori_eval_expanded.jsonl")
     parser.add_argument("--core-epochs", type=int, default=1)
+    parser.add_argument("--skip-core", action="store_true", help="Fine-tune only Ori Small and leave Ori Core unchanged.")
     parser.add_argument("--small-epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
 
-    if not 1 <= args.core_epochs <= 2 or not 1 <= args.small_epochs <= 2:
-        raise ValueError("Incremental fine-tuning is limited to 1-2 epochs per model.")
+    if (not args.skip_core and not 1 <= args.core_epochs <= 2) or not 1 <= args.small_epochs <= 2:
+        raise ValueError("Incremental fine-tuning is limited to 1-2 epochs per selected model.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
 
     random.seed(args.seed)
     tf.keras.utils.set_random_seed(args.seed)
 
-    core_result = train_core(
-        Path(args.core_input),
-        Path(args.core_output),
-        Path(args.core_data),
-        epochs=args.core_epochs,
-        batch_size=args.batch_size,
-    )
+    core_result = None
+    if not args.skip_core:
+        core_result = train_core(
+            Path(args.core_input),
+            Path(args.core_output),
+            Path(args.core_data),
+            epochs=args.core_epochs,
+            batch_size=args.batch_size,
+        )
     small_result = train_small(
         Path(args.small_input_dir),
         Path(args.small_output_dir),

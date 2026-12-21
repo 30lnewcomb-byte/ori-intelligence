@@ -63,17 +63,31 @@ cache_base_models() {
   cp -a "${LM_DIR}" "${CACHE_DIR}/artifacts/ori-small"
 }
 
+worker_artifacts_complete() {
+  local model_name="$1"
+  [[ -f "${CACHE_DIR}/artifacts/${model_name}/config.json" \
+      && -f "${CACHE_DIR}/artifacts/${model_name}/ori_tokenizer.model" \
+      && -f "${CACHE_DIR}/artifacts/${model_name}/model.weights.h5" ]]
+}
+
 cache_specialist_models() {
   echo "Saving specialist worker artifacts into Render's build cache..."
   mkdir -p "${CACHE_DIR}/artifacts"
-  # Ori Coder is the primary specialist. The optional 3D worker must not
-  # block a successful Coder bootstrap.
+  local selected="${ORI_SPECIALIST_WORKER:-coder}"
+  local required=""
+  case "$selected" in
+    coder) required="ori-coder" ;;
+    3d) required="ori-3d" ;;
+    all) required="all" ;;
+    *) echo "ERROR: Unsupported ORI_SPECIALIST_WORKER: $selected"; exit 1 ;;
+  esac
+
   for model_name in ori-coder ori-3d; do
     if [[ ! -f "artifacts/${model_name}/config.json" \
           || ! -f "artifacts/${model_name}/ori_tokenizer.model" \
           || ! -f "artifacts/${model_name}/model.weights.h5" ]]; then
-      if [[ "${model_name}" == "ori-coder" ]]; then
-        echo "ERROR: Ori Coder training did not produce a complete artifact set."
+      if [[ "$required" == "$model_name" || "$required" == "all" ]]; then
+        echo "ERROR: Required ${model_name} training did not produce a complete artifact set."
         exit 1
       fi
       echo "Optional ${model_name} artifacts are not present; leaving that worker unavailable."
@@ -141,18 +155,22 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
       --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
+      --skip-core \
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json"
 
-    if [[ ! -f "${CANDIDATE_ROOT}/models/ori_core.keras" \
-          || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
+    if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
           || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
           || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
-      echo "ERROR: Incremental fine-tuning did not produce a complete candidate artifact set."
+      echo "ERROR: Ori Small fine-tuning did not produce a complete candidate artifact set."
       exit 1
     fi
 
-    echo "Incremental evaluation passed; installing the candidate-or-original outputs..."
-    cp "${CANDIDATE_ROOT}/models/ori_core.keras" "${CORE_MODEL}"
+    echo "Ori Small evaluation completed; installing the accepted candidate or original checkpoint..."
+    if [[ -f "${CANDIDATE_ROOT}/models/ori_core.keras" ]]; then
+      cp "${CANDIDATE_ROOT}/models/ori_core.keras" "${CORE_MODEL}"
+    else
+      echo "Ori Core was intentionally left unchanged."
+    fi
     rm -rf "${LM_DIR}"
     cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
     cache_base_models
@@ -181,28 +199,47 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
 
   SPECIALIST_MARKER="${CACHE_DIR}/specialist-bootstrap/${SPECIALIST_REVISION}.done"
   if [[ -f "${SPECIALIST_MARKER}" ]]; then
-    if [[ ! -f "${CACHE_DIR}/artifacts/ori-coder/config.json" \
-          || ! -f "${CACHE_DIR}/artifacts/ori-coder/ori_tokenizer.model" \
-          || ! -f "${CACHE_DIR}/artifacts/ori-coder/model.weights.h5" ]]; then
-      echo "ERROR: Specialist bootstrap marker exists but cached Ori Coder artifacts are incomplete."
-      exit 1
-    fi
+    selected="${ORI_SPECIALIST_WORKER:-coder}"
+    case "$selected" in
+      coder)
+        worker_artifacts_complete "ori-coder" || { echo "ERROR: Cached Ori Coder artifacts are incomplete."; exit 1; }
+        ;;
+      3d)
+        worker_artifacts_complete "ori-3d" || { echo "ERROR: Cached Ori 3D artifacts are incomplete."; exit 1; }
+        ;;
+      all)
+        worker_artifacts_complete "ori-coder" && worker_artifacts_complete "ori-3d" || { echo "ERROR: Cached specialist artifacts are incomplete."; exit 1; }
+        ;;
+      *)
+        echo "ERROR: Unsupported ORI_SPECIALIST_WORKER: $selected"
+        exit 1
+        ;;
+    esac
     echo "Specialist bootstrap revision ${SPECIALIST_REVISION} was already processed; skipping training."
   else
     echo "Explicitly authorized one-time specialist bootstrap..."
-    python tensorflow_core/train_specialists.py \
+    if python tensorflow_core/train_specialists.py \
       --tokenizer "${LM_DIR}/ori_tokenizer.model" \
       --output-root artifacts \
       --worker "${ORI_SPECIALIST_WORKER:-coder}" \
       --code-epochs "${ORI_CODER_EPOCHS:-10}" \
-      --cad-epochs "${ORI_3D_EPOCHS:-10}"
+      --cad-epochs "${ORI_3D_EPOCHS:-10}"; then
+      cache_specialist_models
 
-    cache_specialist_models
-
-    mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
-    printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
-    mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
-    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} completed and recorded."
+      mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
+      printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+      mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
+      echo "Specialist bootstrap revision ${SPECIALIST_REVISION} completed and recorded."
+    else
+      if [[ "${ORI_SPECIALIST_WORKER:-coder}" == "3d" ]]; then
+        echo "WARNING: Ori 3D did not pass its geometry quality gate."
+        echo "No new 3D weights were cached; the worker remains unavailable."
+        rm -rf artifacts/ori-3d
+      else
+        echo "ERROR: Required specialist training failed."
+        exit 1
+      fi
+    fi
   fi
 else
   echo "Specialist bootstrap is disabled; restoring only previously cached workers."
