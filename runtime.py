@@ -425,6 +425,15 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
             "limitations": ["COCO categories only", "Approximate normalized boxes", "No physical dimension measurement"],
         },
         {
+            "id": "ori-object-detector",
+            "version": APP_VERSION,
+            "framework": "tensorflow",
+            "task": "COCO object detection with normalized bounding boxes",
+            "status": "ready" if VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None else "registered",
+            "trained_on": "COCO 2017",
+            "limitations": ["COCO object categories only", "Approximate normalized boxes", "No physical dimension measurement"],
+        },
+        {
             "id": "ori-coder",
             "version": APP_VERSION,
             "framework": "tensorflow",
