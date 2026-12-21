@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
+from tensorflow_core.prepare_vision import _safe_extract_model_archive
 
 
 def image_bytes(format_name="PNG"):
@@ -177,6 +178,51 @@ class VisionRecognitionTests(unittest.TestCase):
             )
             with self.assertRaises(ValueError):
                 load_vision_bundle(root)
+
+    def test_saved_model_archive_extracts_expected_files(self):
+        archive_bytes = io.BytesIO()
+        with __import__("tarfile").open(fileobj=archive_bytes, mode="w:gz") as archive:
+            for name, data in [
+                ("./saved_model.pb", b"saved model"),
+                ("./variables/variables.index", b"index"),
+            ]:
+                info = __import__("tarfile").TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        archive_bytes.seek(0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "detector"
+            _safe_extract_model_archive(archive_bytes, root)
+            self.assertEqual((root / "saved_model.pb").read_bytes(), b"saved model")
+            self.assertEqual((root / "variables" / "variables.index").read_bytes(), b"index")
+
+    def test_saved_model_archive_rejects_path_traversal(self):
+        archive_bytes = io.BytesIO()
+        with __import__("tarfile").open(fileobj=archive_bytes, mode="w:gz") as archive:
+            info = __import__("tarfile").TarInfo("../outside.txt")
+            payload = b"bad"
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+        archive_bytes.seek(0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "unsafe file path"):
+                _safe_extract_model_archive(archive_bytes, Path(directory) / "detector")
+            self.assertFalse((Path(directory) / "outside.txt").exists())
+
+    def test_saved_model_archive_rejects_symbolic_links(self):
+        archive_bytes = io.BytesIO()
+        with __import__("tarfile").open(fileobj=archive_bytes, mode="w:gz") as archive:
+            info = __import__("tarfile").TarInfo("link")
+            info.type = __import__("tarfile").SYMTYPE
+            info.linkname = "../outside.txt"
+            archive.addfile(info)
+        archive_bytes.seek(0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "non-regular file"):
+                _safe_extract_model_archive(archive_bytes, Path(directory) / "detector")
 
 
 if __name__ == "__main__":
