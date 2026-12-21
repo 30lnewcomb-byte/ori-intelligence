@@ -1,6 +1,7 @@
 import unittest
 
 from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
+from tensorflow_core.cad_plan_validation import validate_cad_plan
 
 
 class CadCompilerTests(unittest.TestCase):
@@ -155,6 +156,35 @@ class CadCompilerTests(unittest.TestCase):
         compile_cad_plan(plan)
         with self.assertRaisesRegex(ValueError, "zero volume"):
             validate_cad_solid_plan(plan)
+
+
+    def test_expanded_primitives_and_finishing_operations_validate(self):
+        plans = [
+            {"operations": [{"kind": "sphere", "radius": 11}]},
+            {"operations": [{"kind": "cone", "radius1": 12, "radius2": 4, "height": 25}]},
+            {"operations": [{"kind": "extruded_polygon", "points": [[-18, -14], [18, -14], [18, -6], [-9, -6], [-9, 14], [-18, 14]], "height": 7}]},
+            {"operations": [{"kind": "fillet", "radius": 1, "shape": {"kind": "cube", "size": [24, 18, 12]}}]},
+            {"operations": [{"kind": "chamfer", "distance": 1, "shape": {"kind": "cube", "size": [28, 16, 8]}}]},
+        ]
+        for plan in plans:
+            with self.subTest(plan=plan):
+                validate_cad_plan(plan)
+                validate_cad_solid_plan(plan)
+
+    def test_rejects_self_intersecting_extruded_polygon(self):
+        plan = {"operations": [{
+            "kind": "extruded_polygon",
+            "points": [[0, 0], [10, 10], [0, 10], [10, 0]],
+            "height": 5,
+        }]}
+        with self.assertRaisesRegex(ValueError, "self-intersect"):
+            validate_cad_plan(plan)
+
+    def test_rejects_zero_radius_sphere_and_degenerate_cone(self):
+        with self.assertRaisesRegex(ValueError, "sphere.radius"):
+            validate_cad_plan({"operations": [{"kind": "sphere", "radius": 0}]})
+        with self.assertRaisesRegex(ValueError, "At least one cone radius"):
+            validate_cad_plan({"operations": [{"kind": "cone", "radius1": 0, "radius2": 0, "height": 10}]})
 
 
 if __name__ == "__main__":
