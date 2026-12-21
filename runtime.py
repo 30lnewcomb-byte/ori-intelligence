@@ -212,26 +212,42 @@ def run_specialized_task(text: str) -> tuple[str, str] | None:
     worker = SPECIALIZED_WORKERS.get(worker_id)
     if worker is None:
         logger.warning("Ori selected worker %s but it is not loaded", worker_id)
+        if worker_id == "3d":
+            return (
+                "Ori 3D is not ready yet, so I cannot create or verify that model right now. I will not substitute an unverified model.",
+                "ori-3d",
+            )
         return None
 
     result = generate_worker(worker, text)
     if not response_looks_usable(result):
         logger.warning("Worker %s produced unusable output: %r", worker_id, result[:160])
+        if worker_id == "3d":
+            return (
+                "Ori 3D could not produce a usable model plan for that request. No model was generated or marked as complete.",
+                "ori-3d",
+            )
         return None
 
     if worker_id == "3d":
         plan = extract_json_object(result)
         if plan is None:
             logger.warning("3D worker did not return a JSON CAD plan: %r", result[:240])
-            return None
+            return (
+                "Ori 3D could not produce a valid CAD plan for that request. No model was generated or marked as complete.",
+                "ori-3d",
+            )
         try:
             cad_source = compile_cad_plan(plan)
             validate_cad_solid_plan(plan)
         except ValueError as exc:
             logger.warning("3D worker CAD plan rejected: %s", exc)
-            return None
+            return (
+                "Ori 3D produced geometry that failed the CAD quality checks, so I rejected it instead of presenting an invalid model.",
+                "ori-3d",
+            )
         return (
-            "Generated parametric 3D model source:\n\n" + cad_source,
+            "Generated parametric 3D model source:\\n\\n" + cad_source,
             "ori-3d",
         )
 
