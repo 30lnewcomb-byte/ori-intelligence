@@ -1,6 +1,6 @@
 import unittest
 
-from tensorflow_core.cad_compiler import compile_cad_plan
+from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
 
 
 class CadCompilerTests(unittest.TestCase):
@@ -20,8 +20,8 @@ class CadCompilerTests(unittest.TestCase):
         source = compile_cad_plan({
             "operations": [{
                 "kind": "mesh",
-                "vertices": [[0, 0, 0], [10, 0, 0], [0, 10, 0]],
-                "triangles": [[0, 1, 2]],
+                "vertices": [[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0], [0, 0, 15]],
+                "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
             }]
         })
         self.assertIn("polyhedron(", source)
@@ -127,6 +127,19 @@ class CadCompilerTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, "more than 128 total operations"):
             compile_cad_plan({"operations": roots})
+
+
+    def test_rejects_open_mesh_as_non_solid(self):
+        plan = {
+            "operations": [{
+                "kind": "mesh",
+                "vertices": [[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0], [0, 0, 15]],
+                "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]],
+            }]
+        }
+        compile_cad_plan(plan)
+        with self.assertRaisesRegex(ValueError, "not closed"):
+            validate_cad_solid_plan(plan)
 
 
 if __name__ == "__main__":
