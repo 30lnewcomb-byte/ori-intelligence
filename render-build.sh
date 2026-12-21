@@ -198,7 +198,11 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   fi
 
   SPECIALIST_MARKER="${CACHE_DIR}/specialist-bootstrap/${SPECIALIST_REVISION}.done"
-  if [[ -f "${SPECIALIST_MARKER}" ]]; then
+  SPECIALIST_FAILURE_MARKER="${SPECIALIST_MARKER}.failed"
+  if [[ -f "${SPECIALIST_FAILURE_MARKER}" ]]; then
+    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} previously failed its quality gate; skipping retry."
+    echo "Use a new ORI_SPECIALIST_BOOTSTRAP_REVISION after changing training data or settings."
+  elif [[ -f "${SPECIALIST_MARKER}" ]]; then
     selected="${ORI_SPECIALIST_WORKER:-coder}"
     case "$selected" in
       coder)
@@ -240,13 +244,15 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
         echo "WARNING: Ori 3D did not pass its geometry quality gate."
         echo "No new 3D weights were cached; the worker remains unavailable."
         rm -rf artifacts/ori-3d
+        mkdir -p "$(dirname "${SPECIALIST_FAILURE_MARKER}")"
+        printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_FAILURE_MARKER}"
       elif [[ "${ORI_SPECIALIST_WORKER:-coder}" == "all" ]]; then
         echo "WARNING: Optional Ori 3D training did not pass its geometry quality gate."
         echo "Retaining Ori Coder and leaving Ori 3D unavailable."
         rm -rf artifacts/ori-3d
         cache_specialist_models
         mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
-        printf '%s\\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+        printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
         mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
       else
         echo "ERROR: Required specialist training failed."
