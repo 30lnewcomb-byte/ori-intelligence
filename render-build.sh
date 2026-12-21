@@ -78,7 +78,7 @@ cache_specialist_models() {
   case "$selected" in
     coder) required="ori-coder" ;;
     3d) required="ori-3d" ;;
-    all) required="all" ;;
+    all) required="ori-coder" ;;
     *) echo "ERROR: Unsupported ORI_SPECIALIST_WORKER: $selected"; exit 1 ;;
   esac
 
@@ -198,7 +198,11 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
   fi
 
   SPECIALIST_MARKER="${CACHE_DIR}/specialist-bootstrap/${SPECIALIST_REVISION}.done"
-  if [[ -f "${SPECIALIST_MARKER}" ]]; then
+  SPECIALIST_FAILURE_MARKER="${SPECIALIST_MARKER}.failed"
+  if [[ -f "${SPECIALIST_FAILURE_MARKER}" ]]; then
+    echo "Specialist bootstrap revision ${SPECIALIST_REVISION} previously failed its quality gate; skipping retry."
+    echo "Use a new ORI_SPECIALIST_BOOTSTRAP_REVISION after changing training data or settings."
+  elif [[ -f "${SPECIALIST_MARKER}" ]]; then
     selected="${ORI_SPECIALIST_WORKER:-coder}"
     case "$selected" in
       coder)
@@ -208,7 +212,12 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
         worker_artifacts_complete "ori-3d" || { echo "ERROR: Cached Ori 3D artifacts are incomplete."; exit 1; }
         ;;
       all)
-        worker_artifacts_complete "ori-coder" && worker_artifacts_complete "ori-3d" || { echo "ERROR: Cached specialist artifacts are incomplete."; exit 1; }
+        worker_artifacts_complete "ori-coder" || { echo "ERROR: Cached Ori Coder artifacts are incomplete."; exit 1; }
+        if worker_artifacts_complete "ori-3d"; then
+          echo "Cached Ori 3D artifacts are available."
+        else
+          echo "Ori 3D remains unavailable; the last optional bootstrap did not pass its quality gate."
+        fi
         ;;
       *)
         echo "ERROR: Unsupported ORI_SPECIALIST_WORKER: $selected"
@@ -235,6 +244,16 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
         echo "WARNING: Ori 3D did not pass its geometry quality gate."
         echo "No new 3D weights were cached; the worker remains unavailable."
         rm -rf artifacts/ori-3d
+        mkdir -p "$(dirname "${SPECIALIST_FAILURE_MARKER}")"
+        printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_FAILURE_MARKER}"
+      elif [[ "${ORI_SPECIALIST_WORKER:-coder}" == "all" ]]; then
+        echo "WARNING: Optional Ori 3D training did not pass its geometry quality gate."
+        echo "Retaining Ori Coder and leaving Ori 3D unavailable."
+        rm -rf artifacts/ori-3d
+        cache_specialist_models
+        mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
+        printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
+        mv "${SPECIALIST_MARKER}.tmp" "${SPECIALIST_MARKER}"
       else
         echo "ERROR: Required specialist training failed."
         exit 1

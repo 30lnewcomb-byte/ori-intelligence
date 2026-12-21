@@ -17,13 +17,13 @@ import tensorflow as tf
 try:
     # Direct script execution from the tensorflow_core directory.
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from cad_compiler import compile_cad_plan
+    from cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from chat_protocol import extract_json_object
     from cad_training_data import cad_examples, cad_eval_examples
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from tensorflow_core.cad_compiler import compile_cad_plan
+    from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples
 
@@ -149,25 +149,42 @@ def evaluate_cad_generation(
 ) -> dict:
     """Measure whether held-out prompts produce JSON plans the CAD compiler accepts."""
     details = []
-    for prompt, _ in eval_pairs:
+    for prompt, expected_json in eval_pairs:
         generated, _ = model.generate(
             tokenizer,
             f"Task: {prompt}\nResult:",
-            max_new_tokens=180,
-            temperature=0.1,
+            max_new_tokens=220,
+            temperature=0.0,
             top_k=1,
         )
         plan = extract_json_object(generated)
         error = None
+        compiled = False
+        solid = False
+        geometry_match = False
         try:
             if plan is None:
                 raise ValueError("No JSON CAD plan was generated.")
             compile_cad_plan(plan)
+            compiled = True
+            validate_cad_solid_plan(plan)
+            solid = True
+            expected_plan = json.loads(expected_json)
+            geometry_match = plan == expected_plan
+            if not geometry_match:
+                raise ValueError("Generated plan does not match the requested reference geometry.")
             valid = True
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
             valid = False
             error = str(exc)
-        details.append({"prompt": prompt, "valid": valid, "error": error})
+        details.append({
+            "prompt": prompt,
+            "valid": valid,
+            "compiled": compiled,
+            "closed_nonzero_volume_solid": solid,
+            "matches_reference_geometry": geometry_match,
+            "error": error,
+        })
     passed = sum(1 for item in details if item["valid"])
     return {
         "examples": len(details),
@@ -292,10 +309,10 @@ def train_worker(
             f"{cad_quality['valid_plans']}/{cad_quality['examples']} "
             f"({cad_quality['pass_rate']:.1%})"
         )
-        if cad_quality["pass_rate"] < 0.40:
+        if cad_quality["pass_rate"] < 0.70:
             raise RuntimeError(
-                "Ori 3D quality gate failed: fewer than 40% of held-out prompts "
-                "produced compiler-valid CAD plans. No worker weights were promoted."
+                "Ori 3D quality gate failed: fewer than 70% of held-out prompts "
+                "produced exact, compiler-valid, closed, non-zero-volume reference geometry. No worker weights were promoted."
             )
 
     summary = {

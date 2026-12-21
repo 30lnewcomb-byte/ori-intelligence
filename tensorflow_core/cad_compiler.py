@@ -189,3 +189,141 @@ def compile_cad_plan(plan: dict[str, Any]) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip()
+
+def validate_cad_solid_plan(plan: dict[str, Any]) -> None:
+    """Require explicit mesh geometry to be a closed, orientable, non-zero-volume shell."""
+    if not isinstance(plan, dict):
+        raise ValueError("CAD solid plan must be an object.")
+    operations = plan.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("CAD solid plan must contain operations.")
+
+    def check_shape(shape: dict[str, Any], depth: int = 0) -> None:
+        if depth > MAX_NESTING_DEPTH:
+            raise ValueError("CAD solid plan nesting is too deep.")
+        if not isinstance(shape, dict):
+            raise ValueError("Every CAD solid operation must be an object.")
+        kind = shape.get("kind")
+        if kind == "mesh":
+            vertices = shape.get("vertices")
+            faces = shape.get("triangles")
+            if not isinstance(vertices, list) or not isinstance(faces, list):
+                raise ValueError("Mesh solid needs vertices and triangles.")
+            if len(faces) < 4:
+                raise ValueError("Mesh solid needs at least four triangular faces.")
+            if len({tuple(vertex) for vertex in vertices}) != len(vertices):
+                raise ValueError("Mesh solid contains duplicate vertex coordinates.")
+
+            edge_faces: dict[tuple[int, int], list[tuple[int, int]]] = {}
+            seen_faces: set[tuple[int, int, int]] = set()
+            used_vertices: set[int] = set()
+            for face_index, face in enumerate(faces):
+                if not isinstance(face, list) or len(face) != 3:
+                    raise ValueError("Mesh solid faces must be triangles.")
+                a, b, c = face
+                if any(
+                    not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(vertices)
+                    for i in face
+                ):
+                    raise ValueError("Mesh solid face index is outside the vertex list.")
+                face_key = tuple(sorted((a, b, c)))
+                if face_key in seen_faces:
+                    raise ValueError("Mesh solid contains a duplicate triangle.")
+                seen_faces.add(face_key)
+                used_vertices.update((a, b, c))
+
+                pa, pb, pc = vertices[a], vertices[b], vertices[c]
+                u = [pb[i] - pa[i] for i in range(3)]
+                v = [pc[i] - pa[i] for i in range(3)]
+                cross = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ]
+                area_squared = sum(component * component for component in cross)
+                if area_squared <= 1e-18:
+                    raise ValueError("Mesh solid contains a degenerate triangle.")
+
+                for first, second in ((a, b), (b, c), (c, a)):
+                    edge = (min(first, second), max(first, second))
+                    direction = 1 if first < second else -1
+                    edge_faces.setdefault(edge, []).append((face_index, direction))
+
+            open_edges = [edge for edge, incidents in edge_faces.items() if len(incidents) != 2]
+            if open_edges:
+                raise ValueError(
+                    f"Mesh solid is not closed: {len(open_edges)} edges are not shared by exactly two faces."
+                )
+
+            # Adjacent triangles must traverse a shared edge in opposite
+            # directions. Propagate face flips so volume is independent of
+            # the arbitrary winding chosen by the model.
+            adjacency: list[list[tuple[int, int]]] = [[] for _ in faces]
+            for incidents in edge_faces.values():
+                (left, left_direction), (right, right_direction) = incidents
+                flip_required = 1 if left_direction == right_direction else 0
+                adjacency[left].append((right, flip_required))
+                adjacency[right].append((left, flip_required))
+
+            flips: list[int | None] = [None] * len(faces)
+            components: list[list[int]] = []
+            for seed in range(len(faces)):
+                if flips[seed] is not None:
+                    continue
+                flips[seed] = 0
+                stack = [seed]
+                component: list[int] = []
+                while stack:
+                    current = stack.pop()
+                    component.append(current)
+                    for neighbor, flip_required in adjacency[current]:
+                        expected = int(flips[current]) ^ flip_required
+                        if flips[neighbor] is None:
+                            flips[neighbor] = expected
+                            stack.append(neighbor)
+                        elif flips[neighbor] != expected:
+                            raise ValueError("Mesh solid is not consistently orientable.")
+                components.append(component)
+
+            used_points = [vertices[index] for index in used_vertices]
+            spans = [
+                max(point[axis] for point in used_points) - min(point[axis] for point in used_points)
+                for axis in range(3)
+            ]
+            scale = math.sqrt(sum(span * span for span in spans))
+            minimum_volume = max(scale ** 3 * 1e-12, 1e-18)
+
+            for component in components:
+                reference = vertices[faces[component[0]][0]]
+                six_times_volume = 0.0
+                for face_index in component:
+                    a, b, c = faces[face_index]
+                    if flips[face_index]:
+                        b, c = c, b
+                    pa = [vertices[a][axis] - reference[axis] for axis in range(3)]
+                    pb = [vertices[b][axis] - reference[axis] for axis in range(3)]
+                    pc = [vertices[c][axis] - reference[axis] for axis in range(3)]
+                    cross = [
+                        pb[1] * pc[2] - pb[2] * pc[1],
+                        pb[2] * pc[0] - pb[0] * pc[2],
+                        pb[0] * pc[1] - pb[1] * pc[0],
+                    ]
+                    six_times_volume += sum(pa[axis] * cross[axis] for axis in range(3))
+                if abs(six_times_volume) / 6.0 <= minimum_volume:
+                    raise ValueError("Mesh solid encloses zero volume.")
+
+            return
+        if kind in {"translate", "rotate"}:
+            check_shape(shape.get("shape"), depth + 1)
+        elif kind in {"union", "difference"}:
+            children = shape.get("shapes")
+            if not isinstance(children, list) or not children:
+                raise ValueError(f"{kind} solid needs child shapes.")
+            for child in children:
+                check_shape(child, depth + 1)
+        elif kind not in {"cube", "cylinder"}:
+            raise ValueError(f"Unsupported solid operation: {kind!r}")
+
+    for operation in operations:
+        check_shape(operation)
+
