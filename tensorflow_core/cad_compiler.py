@@ -189,3 +189,69 @@ def compile_cad_plan(plan: dict[str, Any]) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip()
+
+def validate_cad_solid_plan(plan: dict[str, Any]) -> None:
+    """Require every explicit mesh to be a closed, non-degenerate triangle shell.
+
+    Parametric primitives and their boolean combinations are already closed
+    solids. A polyhedron mesh is printable only when every undirected edge is
+    shared by exactly two faces; this catches open sheets and many broken meshes.
+    """
+    if not isinstance(plan, dict):
+        raise ValueError("CAD solid plan must be an object.")
+    operations = plan.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("CAD solid plan must contain operations.")
+
+    def check_shape(shape: dict[str, Any], depth: int = 0) -> None:
+        if depth > MAX_NESTING_DEPTH:
+            raise ValueError("CAD solid plan nesting is too deep.")
+        if not isinstance(shape, dict):
+            raise ValueError("Every CAD solid operation must be an object.")
+        kind = shape.get("kind")
+        if kind == "mesh":
+            vertices = shape.get("vertices")
+            faces = shape.get("triangles")
+            if not isinstance(vertices, list) or not isinstance(faces, list):
+                raise ValueError("Mesh solid needs vertices and triangles.")
+            edge_counts: dict[tuple[int, int], int] = {}
+            for face in faces:
+                if not isinstance(face, list) or len(face) != 3:
+                    raise ValueError("Mesh solid faces must be triangles.")
+                a, b, c = face
+                if any(not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(vertices) for i in face):
+                    raise ValueError("Mesh solid face index is outside the vertex list.")
+                pa, pb, pc = vertices[a], vertices[b], vertices[c]
+                u = [pb[i] - pa[i] for i in range(3)]
+                v = [pc[i] - pa[i] for i in range(3)]
+                cross = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ]
+                area_squared = sum(component * component for component in cross)
+                if area_squared <= 1e-18:
+                    raise ValueError("Mesh solid contains a degenerate triangle.")
+                for first, second in ((a, b), (b, c), (c, a)):
+                    edge = (min(first, second), max(first, second))
+                    edge_counts[edge] = edge_counts.get(edge, 0) + 1
+            open_edges = [edge for edge, count in edge_counts.items() if count != 2]
+            if open_edges:
+                raise ValueError(
+                    f"Mesh solid is not closed: {len(open_edges)} edges are not shared by exactly two faces."
+                )
+            return
+        if kind in {"translate", "rotate"}:
+            check_shape(shape.get("shape"), depth + 1)
+        elif kind in {"union", "difference"}:
+            children = shape.get("shapes")
+            if not isinstance(children, list) or not children:
+                raise ValueError(f"{kind} solid needs child shapes.")
+            for child in children:
+                check_shape(child, depth + 1)
+        elif kind not in {"cube", "cylinder"}:
+            raise ValueError(f"Unsupported solid operation: {kind!r}")
+
+    for operation in operations:
+        check_shape(operation)
+
