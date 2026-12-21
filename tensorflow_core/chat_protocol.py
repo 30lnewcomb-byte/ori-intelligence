@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -28,6 +29,74 @@ def extract_json_object(text: str) -> dict[str, Any] | None:
     except (json.JSONDecodeError, TypeError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def response_looks_usable(text: str) -> bool:
+    """Reject empty, repetitive, malformed, and obviously non-language generations."""
+    stripped = text.strip()
+    if len(stripped) < 2:
+        return False
+    if stripped.startswith("//") or stripped.startswith("\\\\"):
+        return False
+    if any(ord(character) < 32 and character not in "\n\t" for character in stripped):
+        return False
+
+    letters = sum(character.isalpha() for character in stripped)
+    digits = sum(character.isdigit() for character in stripped)
+    punctuation = max(len(stripped) - letters - digits, 0)
+    if letters < 2 and punctuation > letters:
+        return False
+    if len(stripped) >= 12 and letters / len(stripped) < 0.18:
+        return False
+
+    words = re.findall(r"[A-Za-z]+(?:['’][A-Za-z]+)?", stripped)
+    if len(words) >= 6:
+        repeated = sum(
+            1
+            for index in range(1, len(words))
+            if words[index].casefold() == words[index - 1].casefold()
+        )
+        if repeated >= 2:
+            return False
+
+    code_like = (
+        (chr(96) * 3) in stripped
+        or stripped.startswith(("{", "[", "<"))
+        or " = " in stripped
+        or "def " in stripped
+        or "const " in stripped
+        or "function " in stripped
+        or "\n" in stripped
+    )
+    if not code_like:
+        has_letter_underscore_letter = any(
+            stripped[index] == "_"
+            and stripped[index - 1].isalpha()
+            and stripped[index + 1].isalpha()
+            for index in range(1, len(stripped) - 1)
+        )
+        if has_letter_underscore_letter:
+            return False
+
+        # Longer replies must contain ordinary vowel-bearing, non-repeated words.
+        if len(words) >= 3:
+            vowel_word_ratio = sum(
+                any(character in "aeiouy" for character in word.casefold())
+                for word in words
+            ) / len(words)
+            unique_word_ratio = len({word.casefold() for word in words}) / len(words)
+            if vowel_word_ratio < 0.5 or unique_word_ratio < 0.45:
+                return False
+
+        punctuation_run = 0
+        for character in stripped:
+            if character in "!?.,:;":
+                punctuation_run += 1
+                if punctuation_run >= 3:
+                    return False
+            else:
+                punctuation_run = 0
+    return True
 
 
 def _safe_workspace_path(path: Any, *, allow_root: bool = False) -> bool:
