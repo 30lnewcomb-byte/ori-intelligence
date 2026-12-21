@@ -203,7 +203,7 @@ def generation_quality(
     count = len(details)
     return {
         "examples": count,
-        "mean_token_f1": sum(scores) / max(count, 1),
+        "mean_word_f1": sum(scores) / max(count, 1),
         "usable_rate": usable_count / max(count, 1),
         "details": details,
     }
@@ -281,8 +281,8 @@ def train_small(
     candidate_generation = generation_quality(model, tokenizer, eval_rows)
 
     generation_improved = (
-        candidate_generation["mean_token_f1"] >= baseline_generation["mean_token_f1"] + 0.01
-        and candidate_generation["mean_token_f1"] >= 0.08
+        candidate_generation["mean_word_f1"] >= baseline_generation["mean_word_f1"] + 0.01
+        and candidate_generation["mean_word_f1"] >= 0.08
         and candidate_generation["usable_rate"] >= 0.5
     )
     accepted = (
