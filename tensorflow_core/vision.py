@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import tensorflow as tf
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 VISION_MODEL_FILE = "mobilenet_v3_small.weights.h5"
@@ -45,6 +44,8 @@ def load_vision_bundle(root: str | Path):
     if set(labels) != set(range(1000)):
         raise ValueError("ImageNet class index is missing one or more labels.")
 
+    import tensorflow as tf
+
     model = tf.keras.applications.MobileNetV3Small(
         input_shape=(IMAGE_SIDE, IMAGE_SIDE, 3),
         alpha=1.0,
@@ -58,7 +59,7 @@ def load_vision_bundle(root: str | Path):
 
 
 def classify_image_bytes(
-    bundle: tuple[tf.keras.Model, dict[int, str]],
+    bundle: tuple[Any, dict[int, str]],
     image_bytes: bytes,
 ) -> dict[str, Any]:
     if not image_bytes or len(image_bytes) > MAX_IMAGE_BYTES:
@@ -81,7 +82,8 @@ def classify_image_bytes(
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("The uploaded image could not be decoded safely.") from exc
 
-    scores = model(pixels, training=False).numpy()[0]
+    output = model(pixels, training=False)
+    scores = np.asarray(output.numpy() if hasattr(output, 'numpy') else output)[0]
     if scores.shape != (1000,) or not np.all(np.isfinite(scores)):
         raise ValueError("Image recognition returned invalid classification scores.")
 
