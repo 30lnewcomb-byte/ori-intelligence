@@ -17,7 +17,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from tensorflow_core.model import LABELS, OriCoreModel
-from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
+from tensorflow_core.cad_compiler import validate_cad_solid_plan
+from tensorflow_core.cad_plan_validation import validate_cad_plan
 from tensorflow_core.chat_protocol import extract_json_object, format_system_prompt_hint, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call, response_looks_usable
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
@@ -253,7 +254,7 @@ def run_specialized_task(text: str) -> tuple[str, str] | tuple[str, str, dict[st
                 "ori-3d",
             )
         try:
-            compile_cad_plan(plan)  # Enforce the compact parametric CAD language.
+            validate_cad_plan(plan)
             validate_cad_solid_plan(plan)
         except ValueError as exc:
             logger.warning("3D worker CAD plan rejected: %s", exc)
