@@ -254,7 +254,7 @@ def cad_eval_examples() -> list[tuple[str, str]]:
         ("Create a pyramid using five vertices and four triangular side faces.",
          [{"kind": "mesh", "vertices": [
              [-12, -12, 0], [12, -12, 0], [12, 12, 0], [-12, 12, 0], [0, 0, 20],
-         ], "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]}]),
+         ], "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 3, 2], [0, 2, 1]]}]),
         ("Build a union of a 24 mm cube and a translated 10 mm cube.",
          [{"kind": "union", "shapes": [
              {"kind": "cube", "size": [24, 24, 24], "center": True},
