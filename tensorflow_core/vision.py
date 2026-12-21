@@ -88,7 +88,14 @@ def load_vision_bundle(root: str | Path) -> dict[str, Any] | None:
     detector_path = directory / DETECTOR_DIRECTORY
     if (detector_path / "saved_model.pb").is_file():
         try:
-            detector = tf.saved_model.load(str(detector_path))
+            loaded_detector = tf.saved_model.load(str(detector_path))
+            # TF Hub's EfficientDet module is callable. Keep the serving
+            # signature as a fallback for SavedModels exposing signatures only.
+            detector = loaded_detector
+            if not callable(detector):
+                detector = loaded_detector.signatures.get("serving_default")
+            if detector is None:
+                raise ValueError("SavedModel has no callable detector or serving_default signature.")
         except Exception as exc:
             detector_error = type(exc).__name__
     else:
@@ -147,7 +154,10 @@ def _detect_objects(detector: Any, image: Image.Image) -> list[dict[str, Any]]:
     boxes = np.asarray(boxes).reshape(-1, 4)
     scores = np.asarray(scores).reshape(-1)
     classes = np.asarray(classes).reshape(-1)
-    count = min(max(int(count_values[0]), 0), len(boxes), len(scores), len(classes))
+    raw_count = float(count_values[0])
+    if not math.isfinite(raw_count) or raw_count < 0:
+        raise ValueError("Object detector returned an invalid detection count.")
+    count = min(int(raw_count), len(boxes), len(scores), len(classes))
 
     detections: list[dict[str, Any]] = []
     for index in range(count):
@@ -156,6 +166,8 @@ def _detect_objects(detector: Any, image: Image.Image) -> list[dict[str, Any]]:
         if not math.isfinite(score) or not OBJECT_SCORE_THRESHOLD <= score <= 1.0:
             continue
         if not math.isfinite(class_value):
+            continue
+        if not class_value.is_integer():
             continue
         class_id = int(class_value)
         label = COCO_LABELS.get(class_id)
@@ -242,5 +254,6 @@ def classify_image_bytes(
         "predictions": predictions,
         "objects": objects,
         "object_detection_available": detector is not None,
+        "object_detection_completed": detector is not None and detection_error is None,
         "limitations": limitations,
     }
