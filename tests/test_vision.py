@@ -112,6 +112,57 @@ class VisionRecognitionTests(unittest.TestCase):
         result = classify_image_bytes(bundle, image_bytes())
         self.assertEqual(result["objects"], [])
 
+    def test_detector_marks_empty_successful_run_as_completed(self):
+        class EmptyDetector:
+            def __call__(self, pixels):
+                return {
+                    "detection_boxes": np.zeros((1, 0, 4), dtype=np.float32),
+                    "detection_scores": np.zeros((1, 0), dtype=np.float32),
+                    "detection_classes": np.zeros((1, 0), dtype=np.float32),
+                    "num_detections": np.array([0], dtype=np.float32),
+                }
+        bundle = dict(self.bundle)
+        bundle["detector"] = EmptyDetector()
+        result = classify_image_bytes(bundle, image_bytes())
+        self.assertEqual(result["objects"], [])
+        self.assertTrue(result["object_detection_completed"])
+
+    def test_detector_failure_keeps_image_classification_available(self):
+        class BrokenDetector:
+            def __call__(self, pixels):
+                raise RuntimeError("kernel unavailable")
+        bundle = dict(self.bundle)
+        bundle["detector"] = BrokenDetector()
+        result = classify_image_bytes(bundle, image_bytes())
+        self.assertEqual(len(result["predictions"]), 5)
+        self.assertEqual(result["objects"], [])
+        self.assertTrue(result["object_detection_available"])
+        self.assertFalse(result["object_detection_completed"])
+
+    def test_detector_rejects_fractional_class_ids_and_invalid_count(self):
+        class FractionalDetector:
+            def __call__(self, pixels):
+                return {
+                    "detection_boxes": np.array([[[0.1, 0.2, 0.5, 0.6]]]),
+                    "detection_scores": np.array([[0.9]]),
+                    "detection_classes": np.array([[1.5]]),
+                    "num_detections": np.array([1.0]),
+                }
+        bundle = dict(self.bundle)
+        bundle["detector"] = FractionalDetector()
+        result = classify_image_bytes(bundle, image_bytes())
+        self.assertEqual(result["objects"], [])
+
+        class InvalidCountDetector(FractionalDetector):
+            def __call__(self, pixels):
+                output = super().__call__(pixels)
+                output["num_detections"] = np.array([np.nan])
+                return output
+        bundle["detector"] = InvalidCountDetector()
+        result = classify_image_bytes(bundle, image_bytes())
+        self.assertFalse(result["object_detection_completed"])
+        self.assertEqual(len(result["predictions"]), 5)
+
     def test_loader_requires_complete_local_classifier_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIsNone(load_vision_bundle(Path(directory)))
