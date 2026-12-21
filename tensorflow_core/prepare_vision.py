@@ -40,12 +40,28 @@ def prepare_detector(output: Path) -> None:
     # loads the local SavedModel and does not fetch code or weights from the web.
     import tensorflow_hub as hub
 
-    detector = hub.load(EFFICIENTDET_URL)
+    resolved_path = Path(hub.resolve(EFFICIENTDET_URL))
+    source_model = resolved_path / "saved_model.pb"
+    if not source_model.is_file() or source_model.stat().st_size <= 0:
+        raise RuntimeError("EfficientDet-Lite0 download did not contain saved_model.pb.")
+
     detector_path = output / "efficientdet-lite0"
     if detector_path.exists():
         shutil.rmtree(detector_path)
-    tf.saved_model.save(detector, str(detector_path))
+    shutil.copytree(resolved_path, detector_path)
     saved_model = detector_path / "saved_model.pb"
+
+    # Validate the copied model and its output contract during preparation,
+    # rather than discovering a broken export on the first user upload.
+    detector = tf.saved_model.load(str(detector_path))
+    infer = detector if callable(detector) else detector.signatures.get("serving_default")
+    if infer is None:
+        raise RuntimeError("EfficientDet-Lite0 has no callable SavedModel inference interface.")
+    sample = tf.zeros((1, 320, 320, 3), dtype=tf.uint8)
+    result = infer(sample)
+    required = {"detection_boxes", "detection_scores", "detection_classes", "num_detections"}
+    if not isinstance(result, dict) or not required.issubset(result):
+        raise RuntimeError("EfficientDet-Lite0 output is missing required detection tensors.")
     if not saved_model.is_file() or saved_model.stat().st_size <= 0:
         raise RuntimeError("EfficientDet-Lite0 did not produce a complete local SavedModel.")
     print({
