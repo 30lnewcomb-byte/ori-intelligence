@@ -207,6 +207,75 @@ def cad_examples() -> list[tuple[str, str]]:
             ],
         }])),
     ])
+
+    # Additional manufacturable geometry primitives and finishing operations.
+    for radius in (6, 9, 14, 18):
+        add([
+            f"Create a sphere with radius {radius} mm.",
+            f"Make a solid ball, {radius} millimeters in radius.",
+            f"Generate a spherical solid with a {radius} mm radius.",
+        ], [{"kind": "sphere", "radius": radius}])
+
+    for radius1, radius2, height in [
+        (10, 4, 20), (12, 5, 28), (7, 14, 24), (16, 8, 36),
+    ]:
+        add([
+            f"Create a tapered cone with bottom radius {radius1} mm, top radius {radius2} mm, and height {height} mm.",
+            f"Model a conical frustum, {radius1} mm base radius and {radius2} mm top radius, {height} mm tall.",
+        ], [{
+            "kind": "cone",
+            "radius1": radius1,
+            "radius2": radius2,
+            "height": height,
+            "center": True,
+        }])
+
+    l_profiles = [
+        (20, 15, 8, 5),
+        (28, 18, 10, 6),
+        (32, 22, 12, 8),
+    ]
+    for width, height, arm, thickness in l_profiles:
+        points = [
+            [-width / 2, -height / 2],
+            [width / 2, -height / 2],
+            [width / 2, -height / 2 + thickness],
+            [-width / 2 + arm, -height / 2 + thickness],
+            [-width / 2 + arm, height / 2],
+            [-width / 2, height / 2],
+        ]
+        add([
+            f"Create an L-shaped profile {width} by {height} mm with {arm} mm width on the upright and {thickness} mm material, extruded 6 mm.",
+            f"Extrude an L-shaped polygon, overall {width} by {height} mm, to a 6 mm depth.",
+        ], [{
+            "kind": "extruded_polygon",
+            "points": points,
+            "height": 6,
+            "center": True,
+        }])
+
+    for radius in (1, 1.5, 2):
+        for x, y, z in ((24, 18, 12), (30, 20, 10), (36, 24, 16)):
+            add([
+                f"Create a {x} by {y} by {z} mm box with {radius} mm rounded edges.",
+                f"Fillet every edge of a {x}x{y}x{z} mm block with radius {radius} mm.",
+            ], [{
+                "kind": "fillet",
+                "radius": radius,
+                "shape": {"kind": "cube", "size": [x, y, z], "center": True},
+            }])
+
+    for distance in (0.8, 1, 1.5):
+        for x, y, z in ((26, 18, 10), (32, 22, 14), (40, 24, 12)):
+            add([
+                f"Create a {x} by {y} by {z} mm block with a {distance} mm chamfer on every edge.",
+                f"Chamfer all edges of a {x}x{y}x{z} mm block by {distance} mm.",
+            ], [{
+                "kind": "chamfer",
+                "distance": distance,
+                "shape": {"kind": "cube", "size": [x, y, z], "center": True},
+            }])
+
     return pairs
 
 
@@ -261,5 +330,15 @@ def cad_eval_examples() -> list[tuple[str, str]]:
              {"kind": "translate", "value": [0, 0, 15],
               "shape": {"kind": "cube", "size": [10, 10, 10], "center": True}},
          ]}]),
+        ("Create a sphere with radius 11 mm.",
+         [{"kind": "sphere", "radius": 11}]),
+        ("Make a tapered cone with 12 mm base radius, 4 mm top radius, and 25 mm height.",
+         [{"kind": "cone", "radius1": 12, "radius2": 4, "height": 25, "center": True}]),
+        ("Extrude an L-shaped six-vertex outline to 7 mm.",
+         [{"kind": "extruded_polygon", "points": [[-18, -14], [18, -14], [18, -6], [-9, -6], [-9, 14], [-18, 14]], "height": 7, "center": True}]),
+        ("Fillet every edge of a 24 by 18 by 12 mm block with a 1 mm radius.",
+         [{"kind": "fillet", "radius": 1, "shape": {"kind": "cube", "size": [24, 18, 12], "center": True}}]),
+        ("Chamfer every edge of a 28 by 16 by 8 mm block by 1 mm.",
+         [{"kind": "chamfer", "distance": 1, "shape": {"kind": "cube", "size": [28, 16, 8], "center": True}}]),
     ]
     return [(prompt, _cad_plan(operations)) for prompt, operations in specs]
