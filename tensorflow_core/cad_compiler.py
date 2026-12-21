@@ -5,7 +5,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from tensorflow_core.cad_plan_validation import validate_cad_plan
+try:
+    from tensorflow_core.cad_plan_validation import validate_cad_plan
+except ModuleNotFoundError:
+    # Direct script execution from inside tensorflow_core.
+    from cad_plan_validation import validate_cad_plan
 
 MAX_OPERATIONS = 128
 MAX_MESH_VERTICES = 5000
