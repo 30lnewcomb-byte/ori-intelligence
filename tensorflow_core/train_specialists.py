@@ -22,7 +22,7 @@ try:
     from cad_plan_validation import validate_cad_plan
     from chat_protocol import extract_json_object
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
-    from cad_decoding import generate_cad_candidates
+    from cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
@@ -30,7 +30,7 @@ except ModuleNotFoundError:
     from tensorflow_core.cad_plan_validation import validate_cad_plan
     from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
-    from tensorflow_core.cad_decoding import generate_cad_candidates
+    from tensorflow_core.cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -207,7 +207,7 @@ def evaluate_cad_generation(
         "details": details,
         "decoding_schedule": [
             {"temperature": temperature, "top_k": top_k}
-            for temperature, top_k in __import__("tensorflow_core.cad_decoding", fromlist=["CAD_DECODE_SCHEDULE"]).CAD_DECODE_SCHEDULE
+            for temperature, top_k in CAD_DECODE_SCHEDULE
         ],
     }
 
