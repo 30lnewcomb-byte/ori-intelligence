@@ -22,7 +22,11 @@ import tensorflow as tf
 from model import LABELS
 from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
-from text_chunks import make_response_chunks
+
+try:
+    from text_chunks import make_response_chunks
+except ModuleNotFoundError:
+    from tensorflow_core.text_chunks import make_response_chunks
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
