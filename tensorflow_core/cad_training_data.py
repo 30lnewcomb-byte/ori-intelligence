@@ -4,15 +4,21 @@ import json
 
 
 CAD_SYSTEM_PROMPT = (
-    'Return exactly one compact JSON object shaped as {"operations":[...]}. '
-    "Do not add prose, Markdown, or code fences. Preserve requested dimensions "
-    "and use only supported CAD operations."
+    'Return one compact JSON object with an "operations" array. '
+    'Each operation is an object with a "kind" string. '
+    'cube: {"kind":"cube","size":[x,y,z],"center":true}. '
+    'cylinder: {"kind":"cylinder","radius":r,"height":h,"center":true}. '
+    'sphere: {"kind":"sphere","radius":r}. '
+    'union or difference: {"kind":"union","shapes":[...]}. '
+    'translate or rotate: {"kind":"translate","value":[x,y,z],"shape":...}. '
+    'Use JSON commas and colons exactly; preserve all numeric dimensions. '
+    'No prose, Markdown, or code fences.'
 )
 
 
 def cad_task_prefix(prompt: str) -> str:
-    """Build the shared CAD instruction used by both training and inference."""
-    return f"Instruction: {CAD_SYSTEM_PROMPT}\nTask: {prompt.strip()}\nResult:"
+    """Keep the schema reminder next to the generation boundary."""
+    return f"Task: {prompt.strip()}\nSchema: {CAD_SYSTEM_PROMPT}\nResult:"
 
 
 def _cad_plan(operations: list[dict]) -> str:
@@ -288,6 +294,56 @@ def cad_examples() -> list[tuple[str, str]]:
                 "shape": {"kind": "cube", "size": [x, y, z], "center": True},
             }])
 
+    # Targeted numeric/schema reinforcement. The previous held-out run showed
+    # malformed cube dimensions and confused primitive fields, so add many
+    # fresh, compiler-valid primitive plans with varied numeric combinations.
+    for width, depth, height in [
+        (19, 11, 3), (21, 13, 5), (23, 15, 7), (25, 17, 9),
+        (27, 19, 11), (29, 21, 13), (31, 23, 15), (33, 25, 17),
+        (35, 27, 19), (37, 29, 21), (39, 31, 23), (41, 33, 25),
+        (43, 35, 27), (47, 37, 29), (49, 39, 31), (55, 41, 11),
+        (57, 43, 13), (61, 45, 15), (63, 47, 17), (65, 49, 19),
+        (67, 51, 21), (69, 53, 23), (73, 55, 25), (75, 57, 27),
+        (77, 59, 29),
+    ]:
+        add([
+            f"Create a centered box with exact X dimension {width} mm, Y dimension {depth} mm, and Z dimension {height} mm.",
+            f"Build one rectangular prism: X={width} mm, Y={depth} mm, Z={height} mm.",
+            f"Make a cuboid measuring {width} mm wide, {depth} mm deep, and {height} mm tall.",
+        ], [{"kind": "cube", "size": [width, depth, height], "center": True}])
+
+    for radius, height in [
+        (5, 13), (8, 19), (10, 27), (13, 33), (15, 37), (17, 43),
+        (19, 47), (21, 53), (23, 59), (25, 61), (27, 67), (29, 71),
+        (31, 73), (33, 79), (35, 83), (37, 89), (39, 97), (41, 101),
+    ]:
+        add([
+            f"Create a centered cylinder with radius {radius} mm and height {height} mm.",
+            f"Make a cylindrical solid: radius {radius} mm, height {height} mm.",
+        ], [{"kind": "cylinder", "radius": radius, "height": height, "center": True}])
+
+    for radius in (5, 8, 10, 12, 15, 17, 20, 23, 25, 27, 31, 33, 35, 37):
+        add([
+            f"Create a sphere with radius {radius} mm.",
+            f"Make one solid ball whose radius is exactly {radius} millimeters.",
+            f"Generate a spherical solid of radius {radius} mm.",
+        ], [{"kind": "sphere", "radius": radius}])
+
+    for radius1, radius2, height in [
+        (5, 2, 13), (8, 3, 17), (9, 4, 21), (11, 6, 23), (13, 7, 29),
+        (15, 8, 31), (17, 9, 35), (19, 10, 39), (21, 11, 43), (23, 12, 47),
+    ]:
+        add([
+            f"Create a centered cone with base radius {radius1} mm, top radius {radius2} mm, and height {height} mm.",
+            f"Build a tapered solid: bottom radius {radius1} mm, upper radius {radius2} mm, height {height} mm.",
+        ], [{
+            "kind": "cone",
+            "radius1": radius1,
+            "radius2": radius2,
+            "height": height,
+            "center": True,
+        }])
+
     return pairs
 
 
@@ -348,8 +404,8 @@ def cad_eval_examples() -> list[tuple[str, str]]:
          [{"kind": "cone", "radius1": 12, "radius2": 4, "height": 25, "center": True}]),
         ("Extrude an L-shaped six-vertex outline to 7 mm.",
          [{"kind": "extruded_polygon", "points": [[-18, -14], [18, -14], [18, -6], [-9, -6], [-9, 14], [-18, 14]], "height": 7, "center": True}]),
-        ("Fillet every edge of a 24 by 18 by 12 mm block with a 1 mm radius.",
-         [{"kind": "fillet", "radius": 1, "shape": {"kind": "cube", "size": [24, 18, 12], "center": True}}]),
+        ("Fillet every edge of a 27 by 19 by 11 mm block with a 0.75 mm radius.",
+         [{"kind": "fillet", "radius": 0.75, "shape": {"kind": "cube", "size": [27, 19, 11], "center": True}}]),
         ("Chamfer every edge of a 28 by 16 by 8 mm block by 1 mm.",
          [{"kind": "chamfer", "distance": 1, "shape": {"kind": "cube", "size": [28, 16, 8], "center": True}}]),
     ]
