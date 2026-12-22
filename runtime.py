@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from tensorflow_core.model import LABELS, OriCoreModel
 from tensorflow_core.cad_compiler import validate_cad_solid_plan
 from tensorflow_core.cad_plan_validation import validate_cad_plan
-from tensorflow_core.chat_protocol import extract_json_object, format_system_prompt_hint, format_tool_prompt_hint, is_vm_tool_request, normalize_tool_call, response_looks_usable
+from tensorflow_core.chat_protocol import build_chat_prompt, extract_json_object, is_vm_tool_request, normalize_tool_call, response_looks_usable
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
 from tensorflow_core.specialized_workers import (
@@ -331,29 +331,17 @@ def run_specialized_task(text: str) -> tuple[str, str] | tuple[str, str, dict[st
 def build_prompt(
     messages: list[ChatMessage],
     tools: list[dict[str, Any]] | None = None,
+    *,
+    tokenizer: OriTokenizer,
+    max_context_tokens: int = 128,
 ) -> str:
-    """Build the compact conversation format used during Ori fine-tuning.
-
-    Platform policy and tool permissions are enforced outside the language
-    model. A compact tool inventory is included only when the caller supplies
-    tools, while conversation turns retain the training corpus format.
-    """
-    system_hint = format_system_prompt_hint([message.content for message in messages if message.role == "system"])
-    tool_hint = format_tool_prompt_hint(tools)
-
-    turns: list[str] = []
-    for message in messages:
-        content = message.content.strip()
-        if not content:
-            continue
-        if message.role == "user":
-            turns.append(f"User: {content}")
-        elif message.role == "assistant":
-            turns.append(f"Ori: {content}")
-        elif message.role == "tool":
-            turns.append(f"Tool: {content}")
-
-    return system_hint + tool_hint + " ".join(turns[-8:]) + " Ori:"
+    """Build a context-bounded prompt matching Ori Small's training format."""
+    return build_chat_prompt(
+        messages,
+        tools,
+        tokenizer=tokenizer,
+        max_context_tokens=max_context_tokens,
+    )
 @app.post("/v1/title")
 def title(payload: TitleRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
     if LANGUAGE_MODEL is None:
@@ -578,8 +566,13 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
     if LANGUAGE_MODEL is None:
         raise HTTPException(status_code=503, detail="No trained Ori TensorFlow language model is loaded.")
 
-    prompt = build_prompt(payload.messages, payload.tools)
     model, tokenizer = LANGUAGE_MODEL
+    prompt = build_prompt(
+        payload.messages,
+        payload.tools,
+        tokenizer=tokenizer,
+        max_context_tokens=min(128, model.config.context_length),
+    )
     generation_started = time.perf_counter()
     content = ""
     finish_reason = "length"
