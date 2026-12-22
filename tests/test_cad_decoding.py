@@ -38,6 +38,8 @@ class CadDecodingTests(unittest.TestCase):
         self.assertEqual(len(model.calls), 2)
         self.assertEqual(model.calls[0]["temperature"], 0.0)
         self.assertEqual(model.calls[1]["temperature"], 0.15)
+        self.assertIn("previous candidate was rejected", model.calls[1]["prompt"])
+        self.assertIn("No JSON CAD plan was generated", model.calls[1]["prompt"])
         self.assertEqual(result["plan"]["operations"][0]["size"], [10, 12, 14])
 
     def test_stops_after_first_valid_solid(self):
