@@ -18,17 +18,11 @@ import tensorflow as tf
 try:
     # Direct script execution from the tensorflow_core directory.
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from cad_compiler import validate_cad_solid_plan
-    from cad_plan_validation import validate_cad_plan
-    from chat_protocol import extract_json_object
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-    from tensorflow_core.cad_compiler import validate_cad_solid_plan
-    from tensorflow_core.cad_plan_validation import validate_cad_plan
-    from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from tensorflow_core.cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
 
