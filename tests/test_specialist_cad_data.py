@@ -58,6 +58,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         self.assertIn("validation_split_strategy", trainer)
         self.assertIn("grouped_by_exact_target", trainer)
+        self.assertIn('normalized_target = " ".join(target.split())', trainer)
         self.assertIn("target_groups.setdefault(normalized_target, []).append(index)", trainer)
         self.assertIn("Keep paraphrases of the same exact target together", trainer)
 
