@@ -418,11 +418,25 @@ def train_worker(
     base_model = OriLanguageModel(config, name=f"{worker_id}_base_language_model")
     base_model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
     base_model.load_weights(weights_path)
+    base_weights = (
+        [weight.copy() for weight in base_model.get_weights()]
+        if worker_id == "ori-coder" else None
+    )
     if use_cached_coder:
-        base_model.load_weights(previous_weights_path)
-        initialization_source = "cached-ori-coder"
-        print("Continuing Ori Coder from its cached specialist checkpoint.", flush=True)
-    elif worker_id == "ori-coder":
+        try:
+            base_model.load_weights(previous_weights_path)
+            initialization_source = "cached-ori-coder"
+            print("Continuing Ori Coder from its cached specialist checkpoint.", flush=True)
+        except Exception as exc:
+            # A stale/corrupt cache must never take down the live model build.
+            base_model.set_weights(base_weights)
+            use_cached_coder = False
+            print(
+                "Cached Ori Coder checkpoint could not be loaded; safely "
+                f"falling back to Ori Small ({type(exc).__name__}).",
+                flush=True,
+            )
+    if worker_id == "ori-coder" and not use_cached_coder:
         print("No compatible cached Ori Coder checkpoint; initializing from Ori Small.", flush=True)
 
     shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
