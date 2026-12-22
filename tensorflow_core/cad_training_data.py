@@ -4,15 +4,21 @@ import json
 
 
 CAD_SYSTEM_PROMPT = (
-    'Return exactly one compact JSON object shaped as {"operations":[...]}. '
-    "Do not add prose, Markdown, or code fences. Preserve requested dimensions "
-    "and use only supported CAD operations."
+    'Return one compact JSON object with an "operations" array. '
+    'Each operation is an object with a "kind" string. '
+    'cube: {"kind":"cube","size":[x,y,z],"center":true}. '
+    'cylinder: {"kind":"cylinder","radius":r,"height":h,"center":true}. '
+    'sphere: {"kind":"sphere","radius":r}. '
+    'union or difference: {"kind":"union","shapes":[...]}. '
+    'translate or rotate: {"kind":"translate","value":[x,y,z],"shape":...}. '
+    'Use JSON commas and colons exactly; preserve all numeric dimensions. '
+    'No prose, Markdown, or code fences.'
 )
 
 
 def cad_task_prefix(prompt: str) -> str:
-    """Build the shared CAD instruction used by both training and inference."""
-    return f"Instruction: {CAD_SYSTEM_PROMPT}\nTask: {prompt.strip()}\nResult:"
+    """Keep the schema reminder next to the generation boundary."""
+    return f"Task: {prompt.strip()}\\nSchema: {CAD_SYSTEM_PROMPT}\\nResult:"
 
 
 def _cad_plan(operations: list[dict]) -> str:
