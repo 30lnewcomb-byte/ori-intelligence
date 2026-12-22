@@ -143,6 +143,12 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
     CANDIDATE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/ori-finetune.XXXXXX")"
     trap 'rm -rf "${CANDIDATE_ROOT}"' EXIT
 
+    FINE_TUNE_EXTRA_ARGS=()
+    if [[ "${ORI_FINE_TUNE_SMALL_ONLY:-false}" == "true" ]]; then
+      FINE_TUNE_EXTRA_ARGS+=(--skip-core)
+      echo "Small-only continuation requested; Ori Core weights will remain untouched."
+    fi
+
     python tensorflow_core/fine_tune_existing.py \
       --core-input "${CORE_MODEL}" \
       --core-output "${CANDIDATE_ROOT}/models/ori_core.keras" \
@@ -156,7 +162,8 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
       --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
-      --summary "${CANDIDATE_ROOT}/fine-tune-summary.json"
+      --summary "${CANDIDATE_ROOT}/fine-tune-summary.json" \
+      "${FINE_TUNE_EXTRA_ARGS[@]}"
 
     if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
           || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
