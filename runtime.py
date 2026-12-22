@@ -14,6 +14,7 @@ from typing import Any
 
 import tensorflow as tf
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from tensorflow_core.model import LABELS, OriCoreModel
@@ -22,6 +23,12 @@ from tensorflow_core.cad_plan_validation import validate_cad_plan
 from tensorflow_core.chat_protocol import build_chat_prompt, extract_json_object, is_vm_tool_request, normalize_tool_call, response_looks_usable
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
+from tensorflow_core.voice_client import (
+    VoiceServiceError,
+    VoiceServiceNotConfigured,
+    request_voice_audio,
+    voice_service_configured,
+)
 from tensorflow_core.specialized_workers import (
     WORKERS,
     LoadedWorker,
@@ -106,6 +113,11 @@ class TitleRequest(BaseModel):
 class VisionRequest(BaseModel):
     image_base64: str = Field(min_length=1, max_length=4_950_000)
     content_type: str = Field(min_length=1, max_length=64)
+
+
+class VoiceSpeakRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=3000)
+    reference_text: str | None = Field(default=None, max_length=3000)
 
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -405,6 +417,7 @@ def metrics(_: None = Depends(require_api_key)) -> dict[str, Any]:
             "ori-object-detector": {"loaded": bool(VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None), "task": "COCO object detection with normalized bounding boxes"},
             "ori-coder": {"loaded": "coding" in SPECIALIZED_WORKERS},
             "ori-3d": {"loaded": "3d" in SPECIALIZED_WORKERS},
+            "ori-voice": {"configured": voice_service_configured(), "task": "text-to-speech"},
         },
         "inference": model_profile_snapshot(),
         "retention": "in-memory since process start; reset on restart",
@@ -427,6 +440,7 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "object_detection_model_loaded": bool(VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None),
         "object_detection_model_id": "efficientdet-lite0-coco" if VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None else None,
         "workers_loaded": sorted(SPECIALIZED_WORKERS),
+        "voice_service_configured": voice_service_configured(),
     }
 
 
@@ -483,6 +497,14 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
             "status": "ready" if "3d" in SPECIALIZED_WORKERS else "registered",
             "router_routed": True,
         },
+        {
+            "id": "ori-voice",
+            "version": "1.0.0",
+            "framework": "F5-TTS",
+            "task": "text-to-speech",
+            "status": "configured" if voice_service_configured() else "registered",
+            "voice_reference_conditioned": True,
+        },
     ]
     return {"models": entries}
 
@@ -508,6 +530,41 @@ def recognize_image(payload: VisionRequest, _: None = Depends(require_api_key)) 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
+
+@app.post("/v1/voice/speak")
+async def speak_with_ori_voice(
+    payload: VoiceSpeakRequest,
+    _: None = Depends(require_api_key),
+) -> Response:
+    """Generate speech through the optional, separately hosted F5-TTS service."""
+    started = time.perf_counter()
+    try:
+        audio = await request_voice_audio(payload.text, payload.reference_text)
+    except VoiceServiceNotConfigured as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Ori Voice is registered but its separate speech service is not configured.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except VoiceServiceError as exc:
+        record_model_profile("ori-voice", (time.perf_counter() - started) * 1000, 0, False)
+        logger.warning("Ori Voice upstream request failed: %s", exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Ori Voice could not generate audio. Check the voice service status and logs.",
+        ) from exc
+
+    record_model_profile("ori-voice", (time.perf_counter() - started) * 1000, 0, True)
+    return Response(
+        content=audio,
+        media_type="audio/wav",
+        headers={
+            "Content-Disposition": 'attachment; filename="ori-response.wav"',
+            "Cache-Control": "no-store",
+        },
+    )
+
 
 @app.post("/v1/predict", response_model=PredictResponse)
 def predict(payload: PredictRequest, _: None = Depends(require_api_key)) -> PredictResponse:
