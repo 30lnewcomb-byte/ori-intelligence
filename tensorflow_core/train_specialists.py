@@ -22,6 +22,7 @@ try:
     from cad_plan_validation import validate_cad_plan
     from chat_protocol import extract_json_object
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
+    from cad_decoding import generate_cad_candidates
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
@@ -29,6 +30,7 @@ except ModuleNotFoundError:
     from tensorflow_core.cad_plan_validation import validate_cad_plan
     from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
+    from tensorflow_core.cad_decoding import generate_cad_candidates
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -150,50 +152,48 @@ def evaluate_cad_generation(
     tokenizer: OriTokenizer,
     eval_pairs: list[tuple[str, str]],
 ) -> dict:
-    """Measure whether held-out prompts produce exact, compiler-valid CAD solids."""
+    """Measure whether the runtime's selected CAD candidate matches exact reference geometry."""
     details = []
     for index, (prompt, expected_json) in enumerate(eval_pairs, start=1):
         print(
             f"Ori 3D generation evaluation {index}/{len(eval_pairs)}...",
             flush=True,
         )
-        generated, finish_reason = model.generate(
+        candidate = generate_cad_candidates(
+            model,
             tokenizer,
-            cad_task_prefix(prompt),
+            prompt,
             max_new_tokens=448,
-            temperature=0.0,
-            top_k=1,
-            repetition_penalty=1.0,
         )
-        plan = extract_json_object(generated)
+        plan = candidate["plan"]
+        expected_plan = json.loads(expected_json)
+        geometry_match = bool(
+            candidate["solid_valid"]
+            and isinstance(plan, dict)
+            and plan == expected_plan
+        )
         error = None
-        compiled = False
-        solid = False
-        geometry_match = False
-        try:
-            if plan is None:
-                raise ValueError("No JSON CAD plan was generated.")
-            validate_cad_plan(plan)
-            compiled = True
-            validate_cad_solid_plan(plan)
-            solid = True
-            expected_plan = json.loads(expected_json)
-            geometry_match = plan == expected_plan
-            if not geometry_match:
-                raise ValueError("Generated plan does not match the requested reference geometry.")
-            valid = True
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            valid = False
-            error = str(exc)
+        if not candidate["schema_valid"]:
+            error = "No schema-valid JSON CAD plan was generated."
+        elif not candidate["solid_valid"]:
+            failed_attempts = [
+                item["error"] for item in candidate["attempts"] if item.get("error")
+            ]
+            error = failed_attempts[-1] if failed_attempts else "No valid solid was generated."
+        elif not geometry_match:
+            error = "Generated plan does not match the requested reference geometry."
+
         details.append({
             "prompt": prompt,
-            "valid": valid,
-            "compiled": compiled,
-            "closed_nonzero_volume_solid": solid,
+            "valid": geometry_match,
+            "compiled": candidate["schema_valid"],
+            "closed_nonzero_volume_solid": candidate["solid_valid"],
             "matches_reference_geometry": geometry_match,
             "error": error,
-            "finish_reason": finish_reason,
-            "generated_preview": generated[:400],
+            "finish_reason": candidate["finish_reason"],
+            "selected_attempt": candidate["selected_attempt"],
+            "attempts": candidate["attempts"],
+            "generated_preview": candidate["text"][:400],
             "parsed_plan_preview": (
                 json.dumps(plan, ensure_ascii=False)[:1200]
                 if plan is not None else None
@@ -205,6 +205,10 @@ def evaluate_cad_generation(
         "valid_plans": passed,
         "pass_rate": passed / len(details) if details else 0.0,
         "details": details,
+        "decoding_schedule": [
+            {"temperature": temperature, "top_k": top_k}
+            for temperature, top_k in __import__("tensorflow_core.cad_decoding", fromlist=["CAD_DECODE_SCHEDULE"]).CAD_DECODE_SCHEDULE
+        ],
     }
 
 
