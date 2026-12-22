@@ -7,6 +7,7 @@ task-focused Transformer configurations.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, replace
 import json
 import shutil
 from pathlib import Path
@@ -159,7 +160,7 @@ def evaluate_cad_generation(
         generated, finish_reason = model.generate(
             tokenizer,
             cad_task_prefix(prompt),
-            max_new_tokens=220,
+            max_new_tokens=448,
             temperature=0.0,
             top_k=1,
             repetition_penalty=1.0,
@@ -261,6 +262,89 @@ def make_arrays(
     return np.asarray(xs, dtype=np.int32), np.asarray(ys, dtype=np.int32)
 
 
+CAD_WORKER_CONTEXT_LENGTH = 512
+
+
+def expand_worker_context(
+    base_model: OriLanguageModel,
+    base_config: OriLMConfig,
+    *,
+    worker_id: str,
+) -> tuple[OriLanguageModel, OriLMConfig]:
+    """Create a longer-context specialist while preserving every base weight.
+
+    Ori Small's learned position table is 256 rows. A 3D CAD response can be
+    longer than that, so the specialist gets a 512-token table. The original
+    token, transformer, normalization, and first 256 position weights are
+    copied byte-for-byte; only the additional position rows are initialized
+    from the last learned row and then trained on the specialist data.
+    """
+    target_context = (
+        max(base_config.context_length, CAD_WORKER_CONTEXT_LENGTH)
+        if worker_id == "ori-3d"
+        else base_config.context_length
+    )
+    if target_context == base_config.context_length:
+        return base_model, base_config
+
+    worker_config = replace(base_config, context_length=target_context)
+    expanded = OriLanguageModel(
+        worker_config, name=f"{worker_id}_language_model"
+    )
+    expanded(tf.zeros((1, min(2, target_context)), dtype=tf.int32))
+
+    source_weights = base_model.get_weights()
+    expanded_weights = expanded.get_weights()
+    if len(source_weights) != len(expanded_weights):
+        raise RuntimeError("Context expansion changed the model weight count.")
+
+    base_position_shape = tuple(base_model.positions.embeddings.shape)
+    expanded_position_shape = tuple(expanded.positions.embeddings.shape)
+    mismatch_indices = [
+        index
+        for index, (source, target) in enumerate(
+            zip(source_weights, expanded_weights)
+        )
+        if source.shape != target.shape
+    ]
+    source_position_index = next(
+        index for index, variable in enumerate(base_model.weights)
+        if "position_embedding/embeddings" in (getattr(variable, "path", None) or getattr(variable, "name", ""))
+    )
+    expanded_position_index = next(
+        index for index, variable in enumerate(expanded.weights)
+        if "position_embedding/embeddings" in (getattr(variable, "path", None) or getattr(variable, "name", ""))
+    )
+    if (
+        base_position_shape[0] >= expanded_position_shape[0]
+        or base_position_shape[1:] != expanded_position_shape[1:]
+        or mismatch_indices != [source_position_index]
+        or source_position_index != expanded_position_index
+    ):
+        raise RuntimeError(
+            "Unexpected model-weight shape change while extending the 3D context: "
+            f"mismatches={mismatch_indices}, position={base_position_shape}"
+            f"->{expanded_position_shape}."
+        )
+
+    for index, (source, target) in enumerate(
+        zip(source_weights, expanded_weights)
+    ):
+        if index != source_position_index:
+            expanded_weights[index] = source.copy()
+            continue
+
+        # Do not interpolate or rescale the original rows: their learned
+        # meaning must remain identical to the pretrained Ori Small model.
+        grown_positions = target.copy()
+        grown_positions[: source.shape[0]] = source
+        grown_positions[source.shape[0] :] = source[-1]
+        expanded_weights[index] = grown_positions
+
+    expanded.set_weights(expanded_weights)
+    return expanded, worker_config
+
+
 def train_worker(
     worker_id: str,
     pairs: list[tuple[str, str]],
@@ -298,11 +382,19 @@ def train_worker(
 
     output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
-    shutil.copy2(config_path, output / "config.json")
 
-    model = OriLanguageModel(config, name=f"{worker_id}_language_model")
-    model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
-    model.load_weights(weights_path)
+    # Load the original Ori Small checkpoint first. The 3D worker then receives
+    # an expanded position table without reinitializing any pretrained weights.
+    base_model = OriLanguageModel(config, name=f"{worker_id}_base_language_model")
+    base_model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
+    base_model.load_weights(weights_path)
+    model, config = expand_worker_context(
+        base_model, config, worker_id=worker_id
+    )
+    (output / "config.json").write_text(
+        json.dumps(asdict(config), indent=2),
+        encoding="utf-8",
+    )
 
     prefix_builder = cad_task_prefix if worker_id == "ori-3d" else None
     x, y = make_arrays(pairs, tokenizer, config.context_length, prefix_builder)
@@ -352,10 +444,11 @@ def train_worker(
             monitor="val_loss", patience=2, restore_best_weights=True
         )
     ]
+    training_batch_size = 4 if worker_id == "ori-3d" else 8
     history = model.fit(
         x,
         y,
-        batch_size=8,
+        batch_size=training_batch_size,
         epochs=epochs,
         shuffle=True,
         verbose=1,
@@ -404,6 +497,11 @@ def train_worker(
     summary = {
         "worker": worker_id,
         "initialized_from_pretrained_ori_small": True,
+        "context_length": config.context_length,
+        "context_expanded_for_long_cad_targets": (
+            worker_id == "ori-3d" and config.context_length > 256
+        ),
+        "training_batch_size": training_batch_size,
         "base_model_dir": str(base_model_dir),
         "training_examples": len(pairs),
         "epochs_requested": epochs,

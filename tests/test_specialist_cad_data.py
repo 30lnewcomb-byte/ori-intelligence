@@ -41,7 +41,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("prefix_builder = cad_task_prefix if worker_id == \"ori-3d\" else None", trainer)
         self.assertIn("cad_task_prefix(prompt)", trainer)
         self.assertIn("cad_task_prefix(prompt)", workers)
-        self.assertIn("220 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
+        self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -57,7 +57,8 @@ class SpecialistCadDataTests(unittest.TestCase):
 
         self.assertIn('--base-model-dir "${LM_DIR}"', build_script)
         self.assertIn('parser.add_argument("--base-model-dir"', trainer)
-        self.assertIn("model.load_weights(weights_path)", trainer)
+        self.assertIn("base_model.load_weights(weights_path)", trainer)
+        self.assertIn("expand_worker_context", trainer)
         self.assertIn("initialized_from_pretrained_ori_small", trainer)
         self.assertNotIn('parser.add_argument("--tokenizer"', trainer)
 
@@ -65,6 +66,21 @@ class SpecialistCadDataTests(unittest.TestCase):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         self.assertIn("Ori 3D generation evaluation", trainer)
         self.assertIn("flush=True", trainer)
+
+    def test_3d_specialist_expands_context_without_reinitializing_base_weights(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        model = (ROOT / "tensorflow_core" / "ori_model.py").read_text(encoding="utf-8")
+        workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
+
+        self.assertIn("CAD_WORKER_CONTEXT_LENGTH = 512", trainer)
+        self.assertIn("worker_config = replace(base_config, context_length=target_context)", trainer)
+        self.assertIn("expanded_weights[index] = source.copy()", trainer)
+        self.assertIn("grown_positions[: source.shape[0]] = source", trainer)
+        self.assertIn("grown_positions[source.shape[0] :] = source[-1]", trainer)
+        self.assertIn('"context_length": config.context_length', trainer)
+        self.assertIn("MAX_GENERATION_TOKENS = 512", model)
+        self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
+        self.assertIn("training_batch_size = 4 if worker_id == \"ori-3d\" else 8", trainer)
 
     def test_specialist_training_never_truncates_structured_targets(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
