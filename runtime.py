@@ -53,6 +53,20 @@ WORKER_ROOT = Path(os.getenv("ORI_WORKER_ROOT", "artifacts"))
 VISION_ROOT = WORKER_ROOT / "ori-vision"
 API_KEY = os.getenv("ORI_INTELLIGENCE_API_KEY", "").strip()
 
+
+def env_flag(name: str, default: bool = False) -> bool:
+    """Read a conventional boolean environment flag without accepting typos."""
+    value = os.getenv(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off", ""}:
+        return False
+    logger.warning("Ignoring invalid boolean value for %s: %r", name, value)
+    return default
+
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("ori-intelligence")
 
@@ -143,24 +157,65 @@ _MODEL_LOAD_STARTED = False
 def load_models_in_background() -> None:
     global CORE_MODEL, LANGUAGE_MODEL, SPECIALIZED_WORKERS, VISION_BUNDLE
     logger.info("Starting background TensorFlow model loading.")
+
+    logger.info("Loading Ori Core classifier.")
     core = load_core_model()
+    logger.info(
+        "Ori Core load finished: loaded=%s peak_rss_bytes=%s",
+        core is not None,
+        process_profile()["peak_rss_bytes"],
+    )
+
+    logger.info("Loading Ori Small language model.")
     language = load_language_model()
+    logger.info(
+        "Ori Small load finished: loaded=%s peak_rss_bytes=%s",
+        language is not None,
+        process_profile()["peak_rss_bytes"],
+    )
+
     workers: dict[str, LoadedWorker] = {}
+    if env_flag("ORI_LOAD_SPECIALISTS", False):
+        for worker_id, spec in WORKERS.items():
+            logger.info("Loading optional Ori specialist: %s", worker_id)
+            worker = load_worker(
+                type(spec)(
+                    worker_id=spec.worker_id,
+                    task=spec.task,
+                    model_dir=str(WORKER_ROOT / Path(spec.model_dir).name),
+                )
+            )
+            if worker is not None:
+                workers[worker_id] = worker
+            logger.info(
+                "Ori specialist load finished: %s loaded=%s peak_rss_bytes=%s",
+                worker_id,
+                worker is not None,
+                process_profile()["peak_rss_bytes"],
+            )
+    else:
+        logger.info("Optional Ori specialist loading is disabled by configuration.")
+
     vision_bundle = None
     try:
-        vision_bundle = load_vision_bundle(VISION_ROOT)
+        detector_enabled = env_flag("ORI_LOAD_OBJECT_DETECTOR", False)
+        logger.info(
+            "Loading Ori Vision classifier; EfficientDet object detector enabled=%s.",
+            detector_enabled,
+        )
+        vision_bundle = load_vision_bundle(
+            VISION_ROOT,
+            load_detector=detector_enabled,
+        )
+        logger.info(
+            "Ori Vision load finished: classifier=%s object_detector=%s peak_rss_bytes=%s",
+            vision_bundle is not None,
+            bool(vision_bundle and vision_bundle.get("detector") is not None),
+            process_profile()["peak_rss_bytes"],
+        )
     except Exception:
         logger.exception("Failed to load Ori's local image-recognition model")
-    for worker_id, spec in WORKERS.items():
-        worker = load_worker(
-            type(spec)(
-                worker_id=spec.worker_id,
-                task=spec.task,
-                model_dir=str(WORKER_ROOT / Path(spec.model_dir).name),
-            )
-        )
-        if worker is not None:
-            workers[worker_id] = worker
+
     with _MODEL_LOAD_LOCK:
         CORE_MODEL = core
         LANGUAGE_MODEL = language

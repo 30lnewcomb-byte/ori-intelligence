@@ -3,6 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -204,6 +206,41 @@ class VisionRecognitionTests(unittest.TestCase):
     def test_loader_requires_complete_local_classifier_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assertIsNone(load_vision_bundle(Path(directory)))
+
+    def test_loader_can_skip_detector_for_memory_constrained_runtime(self):
+        class FakeClassifier:
+            def load_weights(self, path):
+                self.loaded_path = path
+
+        classifier = FakeClassifier()
+        fake_tensorflow = ModuleType("tensorflow")
+        fake_tensorflow.keras = SimpleNamespace(
+            applications=SimpleNamespace(
+                MobileNetV3Small=lambda **kwargs: classifier,
+            ),
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "mobilenet_v3_small.weights.h5").write_bytes(b"weights")
+            labels = {
+                str(index): [index, f"class_{index}"]
+                for index in range(1000)
+            }
+            (root / "imagenet_class_index.json").write_text(
+                json.dumps(labels),
+                encoding="utf-8",
+            )
+            detector_dir = root / "efficientdet-lite0"
+            detector_dir.mkdir()
+            (detector_dir / "saved_model.pb").write_bytes(b"saved model")
+
+            with patch.dict("sys.modules", {"tensorflow": fake_tensorflow}):
+                bundle = load_vision_bundle(root, load_detector=False)
+
+        self.assertIs(bundle["classifier"], classifier)
+        self.assertIsNone(bundle["detector"])
+        self.assertEqual(bundle["detector_load_error"], "disabled-by-config")
 
     def test_loader_rejects_incomplete_class_index(self):
         with tempfile.TemporaryDirectory() as directory:

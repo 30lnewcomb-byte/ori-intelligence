@@ -94,6 +94,8 @@ Runtime:
 - `ORI_LM_DIR` — path to the `ori-small` artifact directory; defaults to `artifacts/ori-small`.
 - `ORI_MODEL_DIR` — path to the intent-classifier model directory; defaults to `models`.
 - `LOG_LEVEL` — runtime log level; defaults to `INFO`.
+- `ORI_LOAD_OBJECT_DETECTOR` — set to `true` to load EfficientDet-Lite0 into the runtime. Defaults to `false` on small instances; MobileNet image classification can still load.
+- `ORI_LOAD_SPECIALISTS` — set to `true` to load any trained Ori Coder/Ori 3D workers at runtime. Defaults to `false` to keep memory available for Core and Ori Small.
 - `ORI_FINE_TUNE_REVISION` — optional unique revision ID that runs one incremental Core/Ori Small fine-tune from the existing checkpoints. Each revision runs once; the completion marker is stored in the Render build cache.
 - `ORI_CORE_FINE_TUNE_EPOCHS` and `ORI_SMALL_FINE_TUNE_EPOCHS` — incremental epochs, limited to 1-2; default `1`.
 - `ORI_FINE_TUNE_BATCH_SIZE` — incremental batch size, limited to 1-4; default `2`.
