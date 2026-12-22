@@ -53,3 +53,25 @@
 {"prompt":"What should you say when classification works but object detection is unavailable?","expected":"Report the whole-image candidate labels and explain that object locations are unavailable. Do not invent bounding boxes.","minimum_score":0.04}
 {"prompt":"Does Ori's COCO detector recognize every possible object?","expected":"No. It is limited to its COCO-trained categories. Objects outside those categories may not be detected.","minimum_score":0.04}
 {"prompt":"Can an object bounding box give you the exact outline of an object?","expected":"No. It is an approximate rectangle around a detected region, not an exact outline or segmentation mask.","minimum_score":0.04}
+{"category":"math","prompt":"What is 9 times 6?","expected":"9 times 6 is 54.","minimum_score":0.04}
+{"category":"math","prompt":"Solve 2x + 4 = 14.","expected":"Subtract 4 to get 2x = 10. Divide by 2, so x = 5.","minimum_score":0.04}
+{"category":"math","prompt":"What is the difference between area and perimeter?","expected":"Area is the space inside a shape. Perimeter is the distance around it.","minimum_score":0.04}
+{"category":"science","prompt":"What does photosynthesis produce?","expected":"Photosynthesis produces sugars for the plant and releases oxygen.","minimum_score":0.04}
+{"category":"science","prompt":"What is the job of the cell membrane?","expected":"It controls which substances enter and leave the cell.","minimum_score":0.04}
+{"category":"science","prompt":"What is the difference between mass and weight?","expected":"Mass measures matter. Weight is the force of gravity on that mass.","minimum_score":0.04}
+{"category":"humanities","prompt":"What is a primary source?","expected":"A primary source comes from the time being studied, such as a diary, letter, photograph, or law.","minimum_score":0.04}
+{"category":"humanities","prompt":"Name two broad causes of the French Revolution.","expected":"Financial problems and social inequality were major causes, alongside food shortages and demands for political change.","minimum_score":0.04}
+{"category":"geography","prompt":"What does the equator divide?","expected":"It divides Earth into the Northern and Southern Hemispheres.","minimum_score":0.04}
+{"category":"geography","prompt":"How are weather and climate different?","expected":"Weather is short term. Climate describes patterns over many years.","minimum_score":0.04}
+{"category":"language","prompt":"How do you say thank you in Spanish?","expected":"Thank you in Spanish is “gracias.”","minimum_score":0.04}
+{"category":"language","prompt":"What is a synonym?","expected":"A synonym is a word with the same or a similar meaning as another word.","minimum_score":0.04}
+{"category":"writing","prompt":"What does a thesis statement do?","expected":"It states the main claim or focus of a piece of writing.","minimum_score":0.04}
+{"category":"writing","prompt":"What is proofreading?","expected":"Proofreading checks spelling, grammar, punctuation, and formatting.","minimum_score":0.04}
+{"category":"study_skills","prompt":"What is active recall?","expected":"It is trying to remember information without looking at the answer, then checking your memory.","minimum_score":0.04}
+{"category":"study_skills","prompt":"Why spread study sessions over time?","expected":"Spaced practice strengthens memory more reliably than one long session.","minimum_score":0.04}
+{"category":"reasoning","prompt":"Does correlation prove causation?","expected":"No. Correlation shows that things vary together, but it does not prove that one caused the other.","minimum_score":0.04}
+{"category":"reasoning","prompt":"What should you do when two reliable sources disagree?","expected":"Compare their evidence, dates, methods, and possible biases, then explain what remains uncertain.","minimum_score":0.04}
+{"category":"digital_literacy","prompt":"What is the difference between RAM and storage?","expected":"RAM holds data in active use. Storage keeps files when the computer is off.","minimum_score":0.04}
+{"category":"digital_literacy","prompt":"Does HTTPS prove that a website is honest?","expected":"No. It encrypts the connection, but it does not prove that the site or its claims are trustworthy.","minimum_score":0.04}
+{"category":"everyday_reasoning","prompt":"A recipe for 3 needs 2 cups of flour. How much for 6?","expected":"Use 4 cups because the recipe is doubled.","minimum_score":0.04}
+{"category":"creative","prompt":"What helps make a fictional character believable?","expected":"Give the character a goal, strengths, flaws, and understandable reasons for their choices.","minimum_score":0.04}
