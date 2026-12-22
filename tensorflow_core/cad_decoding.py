@@ -41,11 +41,20 @@ def generate_cad_candidates(
     attempts: list[dict[str, Any]] = []
     selected: dict[str, Any] | None = None
     last: dict[str, Any] | None = None
+    previous_error: str | None = None
 
     for attempt_index, (temperature, top_k) in enumerate(CAD_DECODE_SCHEDULE, start=1):
+        attempt_prompt = worker_prompt
+        if previous_error is not None:
+            attempt_prompt += (
+                "\\nCorrection: The previous candidate was rejected: "
+                f"{previous_error}. Generate a fresh complete JSON object. "
+                "Use exact field names, commas, colons, and three-number vectors; "
+                "preserve every requested dimension and produce a closed solid."
+            )
         generated, finish_reason = model.generate(
             tokenizer,
-            worker_prompt,
+            attempt_prompt,
             max_new_tokens=max_new_tokens,
             temperature=temperature,
             top_k=top_k,
@@ -83,6 +92,7 @@ def generate_cad_candidates(
             if key not in {"generated", "plan"}
         })
         last = record
+        previous_error = error or "The candidate was not a closed, non-zero-volume solid."
         if solid_valid:
             selected = record
             break
