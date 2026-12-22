@@ -14,6 +14,7 @@ from typing import Any
 import tensorflow as tf
 
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
+from tensorflow_core.cad_training_data import cad_task_prefix
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,11 @@ def generate_worker(
     temperature: float = 0.15,
     top_k: int = 8,
 ) -> str:
-    worker_prompt = f"Task: {prompt.strip()}\nResult:"
+    worker_prompt = (
+        cad_task_prefix(prompt)
+        if worker.spec.worker_id == "ori-3d"
+        else f"Task: {prompt.strip()}\\nResult:"
+    )
     text, _ = worker.model.generate(
         worker.tokenizer,
         worker_prompt,
