@@ -1,0 +1,30 @@
+{"label":"conversation","text":"want to catch up for a minute"}
+{"label":"conversation","text":"let's talk through this casually"}
+{"label":"conversation","text":"I'm back, what's happening"}
+{"label":"conversation","text":"we can just chat for a bit"}
+{"label":"conversation","text":"good to see you again, Ori"}
+{"label":"question","text":"why does the Moon appear to change shape"}
+{"label":"question","text":"what is the role of chlorophyll in plants"}
+{"label":"question","text":"how is an element different from a compound"}
+{"label":"question","text":"what does a primary source tell a historian"}
+{"label":"question","text":"why does a computer need an operating system"}
+{"label":"coding","text":"write a Python function that flattens a nested list one level"}
+{"label":"coding","text":"add a timeout to this JavaScript fetch call"}
+{"label":"coding","text":"define a TypeScript union for success and failure results"}
+{"label":"coding","text":"write a SQL query that groups sales by month"}
+{"label":"coding","text":"create a CSS media query for screens narrower than 600 pixels"}
+{"label":"planning","text":"make a sequence of tasks for publishing a small website"}
+{"label":"planning","text":"help me split a research project into weekly steps"}
+{"label":"planning","text":"create a checklist for preparing a software release"}
+{"label":"planning","text":"compare these tasks and decide which should happen first"}
+{"label":"planning","text":"outline a simple plan for learning a new language"}
+{"label":"troubleshooting","text":"my app works on localhost but not after deployment"}
+{"label":"troubleshooting","text":"the page loads but the images are missing"}
+{"label":"troubleshooting","text":"a Python package imports locally but fails in the container"}
+{"label":"troubleshooting","text":"the database query returns duplicate rows"}
+{"label":"troubleshooting","text":"the model predicts the same class for every input"}
+{"label":"creative","text":"invent a mystery story set inside a lighthouse"}
+{"label":"creative","text":"suggest three names for a friendly robot"}
+{"label":"creative","text":"describe a floating city for a fantasy setting"}
+{"label":"creative","text":"come up with a puzzle based on shadows"}
+{"label":"creative","text":"write a surprising opening line for a short story"}
