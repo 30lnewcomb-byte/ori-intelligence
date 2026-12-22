@@ -101,10 +101,19 @@ class IncrementalTrainingDataTests(unittest.TestCase):
             for row in evaluation_rows
         }
         replay_rows = read_rows("ori_training_expanded.jsonl")
-        replay_prompts = {
-            " ".join(row["text"].split(" Ori:", 1)[0].removeprefix("User:").split()).casefold()
-            for row in replay_rows
-        }
+        replay_prompts = set()
+        for row in replay_rows:
+            replay_text = row.get("text")
+            if not isinstance(replay_text, str):
+                replay_text = (
+                    f"User: {row.get('input', '').strip()} "
+                    f"Ori: {row.get('response', '').strip()}"
+                )
+            replay_prompts.add(
+                " ".join(
+                    replay_text.split(" Ori:", 1)[0].removeprefix("User:").split()
+                ).casefold()
+            )
         self.assertTrue(evaluation_prompts)
         self.assertTrue(train_prompts.isdisjoint(evaluation_prompts))
         self.assertTrue(replay_prompts.isdisjoint(evaluation_prompts))
