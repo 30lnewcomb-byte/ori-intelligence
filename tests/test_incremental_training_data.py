@@ -25,6 +25,30 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         )
         self.assertTrue(all(row["text"].strip() for row in rows))
 
+    def test_core_evaluation_examples_are_held_out_and_balanced(self):
+        training_rows = read_rows("ori_core_incremental.jsonl")
+        evaluation_rows = read_rows("ori_core_eval_incremental.jsonl")
+        training_prompts = {
+            " ".join(row["text"].split()).casefold()
+            for row in training_rows
+        }
+        evaluation_prompts = {
+            " ".join(row["text"].split()).casefold()
+            for row in evaluation_rows
+        }
+        self.assertEqual(len(evaluation_rows), 30)
+        self.assertEqual(len(evaluation_prompts), len(evaluation_rows))
+        self.assertTrue(training_prompts.isdisjoint(evaluation_prompts))
+        labels = {row["label"] for row in evaluation_rows}
+        self.assertEqual(
+            labels,
+            {"conversation", "question", "coding", "planning", "troubleshooting", "creative"},
+        )
+        self.assertEqual(
+            {label: sum(row["label"] == label for row in evaluation_rows) for label in labels},
+            {label: 5 for label in labels},
+        )
+
     def test_small_examples_use_the_existing_chat_format(self):
         rows = read_rows("ori_small_incremental.jsonl")
         self.assertGreaterEqual(len(rows), 24)
@@ -69,6 +93,7 @@ class IncrementalTrainingDataTests(unittest.TestCase):
     def test_incremental_build_fine_tunes_core_and_small(self):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
         self.assertIn("--core-data tensorflow_core/data/ori_core_incremental.jsonl", script)
+        self.assertIn("--core-eval-data tensorflow_core/data/ori_core_eval_incremental.jsonl", script)
         self.assertNotIn("--skip-core", script)
 
     def test_incremental_script_reuses_weights_and_tokenizer(self):
