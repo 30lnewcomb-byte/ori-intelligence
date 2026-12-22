@@ -61,7 +61,7 @@ def generate_worker(
     worker: LoadedWorker,
     prompt: str,
     *,
-    max_tokens: int = 160,
+    max_tokens: int | None = None,
     temperature: float = 0.15,
     top_k: int = 8,
 ) -> str:
@@ -70,10 +70,13 @@ def generate_worker(
         if worker.spec.worker_id == "ori-3d"
         else f"Task: {prompt.strip()}\\nResult:"
     )
+    token_budget = max_tokens if max_tokens is not None else (
+        220 if worker.spec.worker_id == "ori-3d" else 160
+    )
     text, _ = worker.model.generate(
         worker.tokenizer,
         worker_prompt,
-        max_new_tokens=max_tokens,
+        max_new_tokens=token_budget,
         temperature=temperature,
         top_k=top_k,
         repetition_penalty=(
