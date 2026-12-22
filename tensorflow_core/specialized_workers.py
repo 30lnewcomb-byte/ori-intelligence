@@ -68,7 +68,7 @@ def generate_worker(
     worker_prompt = (
         cad_task_prefix(prompt)
         if worker.spec.worker_id == "ori-3d"
-        else f"Task: {prompt.strip()}\\nResult:"
+        else f"Task: {prompt.strip()}\nResult:"
     )
     token_budget = max_tokens if max_tokens is not None else (
         220 if worker.spec.worker_id == "ori-3d" else 160
