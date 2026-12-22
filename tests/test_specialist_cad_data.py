@@ -54,7 +54,8 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("expected_plan=expected_plan", trainer)
         self.assertIn("reference_match = (", decoder)
         self.assertIn("Candidate is a valid solid but does not match the exact reference geometry.", decoder)
-        self.assertIn("expected_plan is None or reference_match is True", decoder)
+        self.assertIn("if solid_valid and expected_plan is None:", decoder)
+        self.assertIn("if solid_valid and reference_match is True:", decoder)
 
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
