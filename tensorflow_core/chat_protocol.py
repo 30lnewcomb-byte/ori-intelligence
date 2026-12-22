@@ -266,3 +266,90 @@ def format_system_prompt_hint(instructions: list[str] | None) -> str:
     if not normalized:
         return ""
     return "System instructions: " + normalized[:2000] + " "
+
+
+def build_chat_prompt(
+    messages: list[Any],
+    tools: list[dict[str, Any]] | None = None,
+    *,
+    tokenizer: Any,
+    max_context_tokens: int = 128,
+) -> str:
+    """Build a bounded prompt that matches Ori Small's fine-tuning format.
+
+    Platform policy is enforced outside the language model, so full system
+    instructions are intentionally not copied into this tiny model's context.
+    Keep recent conversation turns and a compact tool hint only when they fit.
+    """
+    if max_context_tokens < 8:
+        raise ValueError("max_context_tokens must be at least 8")
+
+    turns: list[tuple[str, str]] = []
+    for message in messages:
+        if isinstance(message, dict):
+            role = message.get("role")
+            content = message.get("content", "")
+        else:
+            role = getattr(message, "role", None)
+            content = getattr(message, "content", "")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        normalized_role = {
+            "user": "User",
+            "assistant": "Ori",
+            "tool": "Tool",
+        }.get(role)
+        if normalized_role is not None:
+            turns.append((normalized_role, content.strip()))
+
+    if not turns:
+        raise ValueError("A chat prompt needs at least one non-empty conversation turn")
+
+    # A few recent turns are enough for this model's 256-token context. Older
+    # messages are removed as complete turns before any current message is cut.
+    turns = turns[-4:]
+    tool_hint = format_tool_prompt_hint(tools)
+
+    def render() -> str:
+        conversation = " ".join(f"{role}: {content}" for role, content in turns)
+        return (tool_hint + " " if tool_hint else "") + conversation + " Ori:"
+
+    def token_count(value: str) -> int:
+        return len(tokenizer.encode(value, add_bos=True, add_eos=False))
+
+    prompt = render()
+    while token_count(prompt) > max_context_tokens and len(turns) > 1:
+        turns.pop(0)
+        prompt = render()
+
+    # The user turn has priority over tool hints in the compact context.
+    if token_count(prompt) > max_context_tokens and tool_hint:
+        tool_hint = ""
+        prompt = render()
+
+    if token_count(prompt) > max_context_tokens:
+        role, body = turns[-1]
+        body_ids = tokenizer.encode(body, add_bos=False, add_eos=False)
+        best_body = ""
+        low, high = 1, len(body_ids)
+        while low <= high:
+            keep = (low + high) // 2
+            candidate_body = tokenizer.decode(body_ids[-keep:]).strip()
+            turns[-1] = (role, candidate_body)
+            candidate_prompt = render()
+            if token_count(candidate_prompt) <= max_context_tokens:
+                best_body = candidate_body
+                low = keep + 1
+            else:
+                high = keep - 1
+        if not best_body:
+            # Keep the role and final assistant marker even when the user's
+            # message alone exceeds the entire available context window.
+            turns[-1] = (role, "")
+        else:
+            turns[-1] = (role, best_body)
+        prompt = render()
+
+    if token_count(prompt) > max_context_tokens:
+        raise ValueError("Could not fit the chat prompt within the model context")
+    return prompt
