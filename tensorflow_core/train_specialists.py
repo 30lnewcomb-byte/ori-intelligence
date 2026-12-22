@@ -153,16 +153,18 @@ def evaluate_cad_generation(
             f"Ori 3D generation evaluation {index}/{len(eval_pairs)}...",
             flush=True,
         )
+        expected_plan = json.loads(expected_json)
         candidate = generate_cad_candidates(
             model,
             tokenizer,
             prompt,
             max_new_tokens=448,
+            expected_plan=expected_plan,
         )
         plan = candidate["plan"]
-        expected_plan = json.loads(expected_json)
         geometry_match = bool(
             candidate["solid_valid"]
+            and candidate["matches_reference_geometry"] is True
             and isinstance(plan, dict)
             and plan == expected_plan
         )
