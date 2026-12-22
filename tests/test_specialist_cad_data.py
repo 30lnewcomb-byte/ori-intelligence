@@ -48,6 +48,23 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("Ori 3D generation evaluation", trainer)
         self.assertIn("flush=True", trainer)
 
+    def test_specialist_training_never_truncates_structured_targets(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn("Never silently truncate a structured CAD target", trainer)
+        self.assertIn("len(result_ids) > context - 1", trainer)
+        self.assertIn("ids = prefix_ids + result_ids", trainer)
+
+    def test_validation_split_keeps_identical_geometry_targets_together(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn("validation_split_strategy", trainer)
+        self.assertIn("grouped_by_exact_target", trainer)
+        self.assertIn("target_groups.setdefault(normalized_target, []).append(index)", trainer)
+        self.assertIn("Keep paraphrases of the same exact target together", trainer)
+
+    def test_cad_specialist_uses_a_separate_higher_fine_tuning_rate(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn('learning_rate=2e-5', trainer)
+
     def test_cad_generation_does_not_penalize_required_repeated_json_tokens(self):
         model = (ROOT / "tensorflow_core" / "ori_model.py").read_text(encoding="utf-8")
         workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
