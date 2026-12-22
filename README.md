@@ -171,3 +171,20 @@ The user-facing chat remains simply Ori. No worker selection UI is required.
 - Ori 3D has a separate held-out geometry set. After training, each prompt is generated from the candidate weights, parsed as a JSON CAD plan, and passed through the real CAD compiler. The worker is not promoted unless at least 40% of held-out generations compile successfully.
 - Ori Small candidates are promoted only when held-out loss improves and deterministic generated answers improve lexical overlap while meeting basic readability checks; otherwise the existing checkpoint is retained. The runtime also rejects obvious low-vowel gibberish and repetitive word loops before returning a plain-text answer. These are guardrails, not substitutes for human evaluation.
 - A failed optional Ori 3D quality gate leaves the worker unavailable without blocking the existing Ori Small service. A successful build alone is not evidence that a specialist is ready; check the /v1/status endpoint for loaded-worker readiness.
+
+## Optional Ori Voice (F5-TTS)
+
+Ori Voice is a separate, reference-conditioned text-to-speech service. It does
+not load PyTorch/F5-TTS into the TensorFlow runtime. Configure the following
+secrets/environment variables in the Intelligence service to enable the
+authenticated proxy route:
+
+- `ORI_TTS_URL`: the full URL to the Ori Voice server's `/speak` endpoint.
+- `ORI_TTS_API_KEY`: the same secret configured as `ORI_VOICE_API_KEY` on
+  the voice service.
+- `ORI_TTS_REFERENCE_TEXT`: the exact transcript of the voice reference audio.
+
+Then call `POST /v1/voice/speak` with a JSON body containing `text`. An
+optional `reference_text` can override the configured transcript. The route
+returns `audio/wav`. See [the voice integration guide](docs/voice-integration.md)
+for the separate-service setup and privacy requirements.
