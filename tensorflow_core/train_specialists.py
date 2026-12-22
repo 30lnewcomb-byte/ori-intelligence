@@ -149,10 +149,10 @@ def evaluate_cad_generation(
     tokenizer: OriTokenizer,
     eval_pairs: list[tuple[str, str]],
 ) -> dict:
-    """Measure whether held-out prompts produce JSON plans the CAD compiler accepts."""
+    """Measure whether held-out prompts produce exact, compiler-valid CAD solids."""
     details = []
     for prompt, expected_json in eval_pairs:
-        generated, _ = model.generate(
+        generated, finish_reason = model.generate(
             tokenizer,
             f"Task: {prompt}\nResult:",
             max_new_tokens=220,
@@ -186,6 +186,12 @@ def evaluate_cad_generation(
             "closed_nonzero_volume_solid": solid,
             "matches_reference_geometry": geometry_match,
             "error": error,
+            "finish_reason": finish_reason,
+            "generated_preview": generated[:400],
+            "parsed_plan_preview": (
+                json.dumps(plan, ensure_ascii=False)[:1200]
+                if plan is not None else None
+            ),
         })
     passed = sum(1 for item in details if item["valid"])
     return {
@@ -307,10 +313,26 @@ def train_worker(
             raise RuntimeError("Ori 3D bootstrap requires held-out geometry prompts.")
         cad_quality = evaluate_cad_generation(model, tokenizer, eval_pairs)
         print(
-            "Ori 3D compiler-valid generation: "
+            "Ori 3D reference-matching solid generation: "
             f"{cad_quality['valid_plans']}/{cad_quality['examples']} "
             f"({cad_quality['pass_rate']:.1%})"
         )
+        report_path = output / "cad_quality_report.json"
+        report_path.write_text(
+            json.dumps(cad_quality, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        print("Ori 3D held-out diagnostics:")
+        for item in cad_quality["details"]:
+            print(json.dumps({
+                "prompt": item["prompt"],
+                "valid": item["valid"],
+                "compiled": item["compiled"],
+                "closed_nonzero_volume_solid": item["closed_nonzero_volume_solid"],
+                "matches_reference_geometry": item["matches_reference_geometry"],
+                "error": item["error"],
+                "generated_preview": item["generated_preview"],
+            }, ensure_ascii=False))
         if cad_quality["pass_rate"] < 0.70:
             raise RuntimeError(
                 "Ori 3D quality gate failed: fewer than 70% of held-out prompts "
