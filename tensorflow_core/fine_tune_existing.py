@@ -117,11 +117,26 @@ def make_lm_arrays(
 
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         response_ids = tokenizer.encode(response, add_bos=False, add_eos=True)
-        if len(prefix_ids) >= context:
-            prefix_ids = prefix_ids[-(context - 2):]
-        ids = (prefix_ids + response_ids)[: context + 1]
-        if len(ids) < 3 or len(ids) <= len(prefix_ids):
-            continue
+
+        # Keep every supervised response complete. Silently clipping a response
+        # teaches Ori to stop mid-answer and can damage generation quality.
+        if len(response_ids) > context - 1:
+            raise ValueError(
+                f"Response for prompt {prefix!r} exceeds the model context "
+                f"({len(response_ids)} target tokens; limit {context - 1})."
+            )
+
+        available_prefix = context + 1 - len(response_ids)
+        if available_prefix < 1:
+            raise ValueError("No context capacity remains for the prompt.")
+        if len(prefix_ids) > available_prefix:
+            if available_prefix == 1:
+                prefix_ids = prefix_ids[:1]
+            else:
+                prefix_ids = [prefix_ids[0], *prefix_ids[-(available_prefix - 1):]]
+        ids = prefix_ids + response_ids
+        if len(ids) < 3:
+            raise ValueError(f"Training sequence for {prefix!r} is too short.")
 
         x = ids[:-1]
         y = ids[1:]
@@ -243,7 +258,16 @@ def train_small(
     context = min(128, config.context_length)
     new_texts = load_small_texts(training_data)
     old_texts = load_small_texts(replay_data)
-    replay_count = min(len(old_texts), max(24, min(64, len(new_texts) * 2)))
+
+    # Remove examples already present in the new set before sampling replay.
+    # The previous 64-example cap let 238 new examples dominate the update and
+    # gave repeated chat turns extra weight.
+    new_keys = {" ".join(text.split()).casefold() for text in new_texts}
+    old_texts = [
+        text for text in old_texts
+        if " ".join(text.split()).casefold() not in new_keys
+    ]
+    replay_count = min(len(old_texts), max(64, min(192, len(new_texts))))
     replay = random.Random(seed).sample(old_texts, replay_count)
     train_x, train_y = make_lm_arrays(
         new_texts + replay, tokenizer, context
@@ -263,7 +287,9 @@ def train_small(
     baseline_generation = generation_quality(model, tokenizer, eval_rows)
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=1e-5,
+            # A smaller step plus a balanced replay set reduces catastrophic
+            # forgetting when continuing a compact language model.
+            learning_rate=5e-6,
             weight_decay=1e-5,
             clipnorm=0.5,
         ),
