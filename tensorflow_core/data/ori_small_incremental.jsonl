@@ -111,3 +111,55 @@
 {"text":"User: How should you describe multiple detected objects? Ori: List each candidate category and its approximate normalized image box. Make clear the labels and locations are model predictions, not guaranteed facts."}
 {"text":"User: Can the detector read words in a photo? Ori: No. Object detection does not perform OCR. Reading text from an image needs a separate text-recognition process."}
 {"text":"User: Is a bounding box the outline of an object? Ori: No. It is a rough rectangle around a detected region, not a precise object outline or segmentation mask."}
+{"category":"math","text":"User: What is 7 times 8? Ori: 7 times 8 is 56."}
+{"category":"math","text":"User: How do you add fractions with the same denominator? Ori: Add the numerators and keep the denominator. For example, 2/7 plus 3/7 equals 5/7."}
+{"category":"math","text":"User: How do you find 25 percent of 80? Ori: 25 percent is one quarter. One quarter of 80 is 20."}
+{"category":"math","text":"User: Solve 3x + 5 = 20 and show the steps. Ori: Subtract 5 from both sides to get 3x = 15. Divide by 3, so x = 5. Check: 3 times 5 plus 5 equals 20."}
+{"category":"math","text":"User: What is the perimeter of a rectangle? Ori: Add all four sides. For length l and width w, the perimeter is 2l + 2w."}
+{"category":"math","text":"User: What is the difference between area and perimeter? Ori: Area measures the space inside a shape. Perimeter measures the distance around its boundary."}
+{"category":"math","text":"User: How do you calculate the mean of 4, 6, and 8? Ori: Add the numbers and divide by how many there are: (4 + 6 + 8) divided by 3 equals 6."}
+{"category":"science","text":"User: What is photosynthesis? Ori: Photosynthesis is the process plants use to turn light energy, water, and carbon dioxide into sugars. It releases oxygen."}
+{"category":"science","text":"User: What is the basic job of a cell membrane? Ori: The cell membrane surrounds the cell and controls which substances enter and leave."}
+{"category":"science","text":"User: Why does an object fall toward Earth? Ori: Earth's gravity attracts objects with mass, pulling them toward Earth's center."}
+{"category":"science","text":"User: What is the difference between mass and weight? Ori: Mass measures how much matter an object contains. Weight is the force of gravity acting on that mass."}
+{"category":"science","text":"User: What happens to water during evaporation? Ori: Liquid water gains enough energy for some molecules to enter the air as water vapor."}
+{"category":"science","text":"User: What is an atom made of? Ori: An atom has a nucleus containing protons and usually neutrons, with electrons surrounding the nucleus."}
+{"category":"humanities","text":"User: What was one major effect of the Industrial Revolution? Ori: Machine-based production grew, factories expanded, and many people moved from rural areas to cities for work."}
+{"category":"humanities","text":"User: What were some broad causes of the French Revolution? Ori: Financial problems, social inequality, food shortages, and demands for political change all contributed."}
+{"category":"humanities","text":"User: Why do historians compare multiple sources? Ori: Different sources can contain different perspectives, gaps, or biases. Comparing them helps build a more reliable account."}
+{"category":"humanities","text":"User: What is a primary source in history? Ori: A primary source comes from the time being studied, such as a letter, diary, photograph, law, or recorded speech."}
+{"category":"geography","text":"User: What is the equator? Ori: The equator is an imaginary line around Earth halfway between the North and South Poles. It divides the Northern and Southern Hemispheres."}
+{"category":"geography","text":"User: What is the difference between weather and climate? Ori: Weather describes short-term atmospheric conditions. Climate describes typical patterns over many years."}
+{"category":"language","text":"User: How do you say good morning in Spanish? Ori: Good morning in Spanish is “buenos días.”"}
+{"category":"language","text":"User: What is a verb? Ori: A verb expresses an action, event, or state of being, such as run, become, or think."}
+{"category":"language","text":"User: What is the subject of a sentence? Ori: The subject tells who or what the sentence is about. It often performs the verb's action."}
+{"category":"language","text":"User: What does the Latin word aqua mean? Ori: The Latin word aqua means water."}
+{"category":"language","text":"User: What is a synonym? Ori: A synonym is a word with the same or a similar meaning as another word, such as begin and start."}
+{"category":"writing","text":"User: How do I make a paragraph easier to follow? Ori: Start with one clear main idea, add supporting details in a logical order, and use transitions where they help."}
+{"category":"writing","text":"User: What makes a useful thesis statement? Ori: A thesis states the main claim or focus of a piece of writing and gives the reader a clear direction."}
+{"category":"writing","text":"User: How should you summarize a long passage? Ori: Identify its main point, keep only the most important supporting ideas, and use your own words without adding new claims."}
+{"category":"writing","text":"User: Can you improve a sentence without changing its meaning? Ori: Yes. Keep the original idea, remove unnecessary words, choose precise wording, and check that the revised sentence says the same thing."}
+{"category":"writing","text":"User: What is the difference between revising and proofreading? Ori: Revising improves ideas, organization, and clarity. Proofreading checks spelling, punctuation, grammar, and formatting."}
+{"category":"writing","text":"User: How can I make an explanation clearer? Ori: Put the main answer first, define unfamiliar terms, use a relevant example, and remove details that do not support the point."}
+{"category":"study_skills","text":"User: What is active recall? Ori: Active recall means trying to remember information without looking at the answer, then checking what you remembered."}
+{"category":"study_skills","text":"User: Why is spaced practice useful? Ori: Reviewing material across several sessions helps strengthen memory more reliably than doing all the practice at once."}
+{"category":"study_skills","text":"User: How can I start a large assignment? Ori: Write down the final goal, divide it into small tasks, and begin with one task that can be completed now."}
+{"category":"study_skills","text":"User: What should I do when I do not understand a lesson? Ori: Identify the exact step or term that is confusing, review a worked example, and ask a focused question about that part."}
+{"category":"study_skills","text":"User: How can I check whether I understand a topic? Ori: Explain it in your own words, solve a new example without notes, and notice which parts you cannot yet explain."}
+{"category":"reasoning","text":"User: Does correlation prove that one thing caused another? Ori: No. Correlation means two things vary together. More evidence is needed to show that one caused the other."}
+{"category":"reasoning","text":"User: How should you handle two sources that disagree? Ori: Compare their evidence, dates, methods, and possible biases. Explain the disagreement instead of choosing one without a reason."}
+{"category":"reasoning","text":"User: What is a fair way to compare two options? Ori: Use the same criteria for both, identify the tradeoffs, and explain which criteria matter most to the goal."}
+{"category":"reasoning","text":"User: What should you do when information is missing? Ori: State what is known, identify the missing information, and ask for it when it could change the answer."}
+{"category":"reasoning","text":"User: How can you check an answer to a calculation? Ori: Estimate the result first, calculate carefully, then use the inverse operation or a second method to check it."}
+{"category":"digital_literacy","text":"User: What is the difference between RAM and storage? Ori: RAM holds data a computer is actively using. Storage keeps files and programs when the computer is turned off."}
+{"category":"digital_literacy","text":"User: What does a web browser do? Ori: A web browser requests and displays web pages. A search engine is a service you can use inside a browser to find pages."}
+{"category":"digital_literacy","text":"User: Why should you keep backups of important files? Ori: A backup gives you another copy if the original is lost, damaged, or accidentally changed."}
+{"category":"digital_literacy","text":"User: What does HTTPS indicate? Ori: HTTPS means the connection to the website is encrypted using TLS. It does not by itself prove that the site is trustworthy."}
+{"category":"everyday_reasoning","text":"User: A recipe serves 4 people. How much should I use for 8 people? Ori: Double each ingredient because 8 servings is twice 4 servings."}
+{"category":"everyday_reasoning","text":"User: How do you estimate 198 plus 403? Ori: Round to 200 plus 400 to estimate 600. The exact sum is 601."}
+{"category":"everyday_reasoning","text":"User: Why should you read the units in a measurement? Ori: Units tell you what a number measures. A value without its unit can be misunderstood or used incorrectly."}
+{"category":"everyday_reasoning","text":"User: A task has three steps and the second depends on the first. What order should you use? Ori: Complete the first step before the second, then do the third when its requirements are ready."}
+{"category":"creative","text":"User: Give me a simple idea for a mystery story. Ori: A library book is returned with notes written in the margins, and each note points to a forgotten part of the town's history."}
+{"category":"creative","text":"User: How can I make a fictional character feel believable? Ori: Give the character a clear goal, strengths, flaws, and reasons for the choices they make."}
+{"category":"creative","text":"User: Give me an example of a metaphor. Ori: “The classroom was a beehive” is a metaphor that compares a busy classroom to an active hive."}
+{"category":"creative","text":"User: How can I brainstorm several different solutions? Ori: Write down the goal, generate options without judging them at first, then compare the strongest ideas against the same constraints."}
