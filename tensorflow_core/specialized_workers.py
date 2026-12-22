@@ -15,6 +15,7 @@ import tensorflow as tf
 
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from tensorflow_core.cad_training_data import cad_task_prefix
+from tensorflow_core.cad_decoding import generate_cad_candidates
 
 
 @dataclass(frozen=True)
@@ -65,22 +66,27 @@ def generate_worker(
     temperature: float = 0.15,
     top_k: int = 8,
 ) -> str:
-    worker_prompt = (
-        cad_task_prefix(prompt)
-        if worker.spec.worker_id == "ori-3d"
-        else f"Task: {prompt.strip()}\nResult:"
-    )
     token_budget = max_tokens if max_tokens is not None else (
         448 if worker.spec.worker_id == "ori-3d" else 160
     )
+    if worker.spec.worker_id == "ori-3d":
+        result = generate_cad_candidates(
+            worker.model,
+            worker.tokenizer,
+            prompt,
+            max_new_tokens=token_budget,
+        )
+        if result["solid_valid"] and isinstance(result["plan"], dict):
+            return json.dumps(result["plan"], separators=(",", ":"))
+        return str(result["text"]).split("Task:", 1)[0].strip()
+
+    worker_prompt = f"Task: {prompt.strip()}\nResult:"
     text, _ = worker.model.generate(
         worker.tokenizer,
         worker_prompt,
         max_new_tokens=token_budget,
         temperature=temperature,
         top_k=top_k,
-        repetition_penalty=(
-            1.0 if worker.spec.worker_id == "ori-3d" else 1.08
-        ),
+        repetition_penalty=1.08,
     )
     return text.split("Task:", 1)[0].strip()
