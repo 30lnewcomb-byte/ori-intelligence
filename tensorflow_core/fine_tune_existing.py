@@ -22,6 +22,7 @@ import tensorflow as tf
 from model import LABELS
 from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
+from text_chunks import make_response_chunks
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -118,37 +119,13 @@ def make_lm_arrays(
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         response_ids = tokenizer.encode(response, add_bos=False, add_eos=True)
 
-        # Keep every supervised response complete. Silently clipping a response
-        # teaches Ori to stop mid-answer and can damage generation quality.
-        if len(response_ids) > context - 1:
-            raise ValueError(
-                f"Response for prompt {prefix!r} exceeds the model context "
-                f"({len(response_ids)} target tokens; limit {context - 1})."
-            )
-
-        available_prefix = context + 1 - len(response_ids)
-        if available_prefix < 1:
-            raise ValueError("No context capacity remains for the prompt.")
-        if len(prefix_ids) > available_prefix:
-            if available_prefix == 1:
-                prefix_ids = prefix_ids[:1]
-            else:
-                prefix_ids = [prefix_ids[0], *prefix_ids[-(available_prefix - 1):]]
-        ids = prefix_ids + response_ids
-        if len(ids) < 3:
-            raise ValueError(f"Training sequence for {prefix!r} is too short.")
-
-        x = ids[:-1]
-        y = ids[1:]
-        response_start = len(prefix_ids)
-        for index in range(len(y)):
-            if index + 1 < response_start:
-                y[index] = pad
-
-        x += [pad] * (context - len(x))
-        y += [pad] * (context - len(y))
-        inputs.append(x[:context])
-        targets.append(y[:context])
+        # Long answers become overlapping-context training windows rather than
+        # being cut off or causing the entire fine-tune to abort.
+        for x, y in make_response_chunks(
+            prefix_ids, response_ids, context, pad
+        ):
+            inputs.append(x)
+            targets.append(y)
 
     if not inputs:
         raise ValueError("No usable token sequences were created.")
