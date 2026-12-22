@@ -7,7 +7,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
+from tensorflow_core.vision import (
+    classify_image_bytes,
+    load_vision_bundle,
+    normalize_detector_outputs,
+)
 from tensorflow_core.prepare_vision import _safe_extract_model_archive
 
 
@@ -62,6 +66,39 @@ class VisionRecognitionTests(unittest.TestCase):
             "ymin": 0.1, "xmin": 0.2, "ymax": 0.6, "xmax": 0.7,
         })
         self.assertEqual(result["detector_model"], "efficientdet-lite0-coco")
+
+    def test_detector_accepts_the_documented_four_tensor_tuple(self):
+        class TupleDetector:
+            def __call__(self, pixels):
+                return (
+                    np.array([[
+                        [0.10, 0.20, 0.60, 0.70],
+                        [0.50, 0.05, 0.90, 0.40],
+                    ]], dtype=np.float32),
+                    np.array([[0.91, 0.82]], dtype=np.float32),
+                    np.array([[1, 17]], dtype=np.float32),
+                    np.array([2], dtype=np.float32),
+                )
+
+        bundle = dict(self.bundle)
+        bundle["detector"] = TupleDetector()
+        result = classify_image_bytes(bundle, image_bytes())
+
+        self.assertEqual([item["label"] for item in result["objects"]], ["person", "cat"])
+        self.assertTrue(result["object_detection_completed"])
+
+    def test_detector_output_mapping_normalizes_tensor_names(self):
+        output = {
+            "StatefulPartitionedCall/detection_boxes:0": np.zeros((1, 0, 4)),
+            "StatefulPartitionedCall/detection_scores:0": np.zeros((1, 0)),
+            "StatefulPartitionedCall/detection_classes:0": np.zeros((1, 0)),
+            "StatefulPartitionedCall/num_detections:0": np.array([0]),
+        }
+        normalized = normalize_detector_outputs(output)
+        self.assertEqual(
+            set(normalized),
+            {"detection_boxes", "detection_scores", "detection_classes", "num_detections"},
+        )
 
     def test_classifier_only_bundle_does_not_invent_object_locations(self):
         bundle = {
