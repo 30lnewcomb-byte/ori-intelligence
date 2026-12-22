@@ -220,9 +220,28 @@ def make_arrays(
         prefix = f"Task: {prompt}\nResult:"
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         result_ids = tokenizer.encode(result, add_bos=False, add_eos=True)
-        ids = (prefix_ids + result_ids)[: context + 1]
+
+        # Never silently truncate a structured CAD target. Losing the closing
+        # JSON tokens teaches the model incomplete plans that cannot compile.
+        if len(result_ids) > context - 1:
+            raise ValueError(
+                f"Target for prompt {prompt!r} exceeds the model context "
+                f"({len(result_ids)} target tokens; limit {context - 1})."
+            )
+
+        # Keep the complete target and, when necessary, retain the beginning
+        # token plus the most recent prompt tokens. The target always survives.
+        available_prefix = context + 1 - len(result_ids)
+        if available_prefix < 1:
+            raise ValueError("No context capacity remains for the prompt.")
+        if len(prefix_ids) > available_prefix:
+            if available_prefix == 1:
+                prefix_ids = prefix_ids[:1]
+            else:
+                prefix_ids = [prefix_ids[0], *prefix_ids[-(available_prefix - 1):]]
+        ids = prefix_ids + result_ids
         if len(ids) < 3:
-            continue
+            raise ValueError(f"Training sequence for {prompt!r} is too short.")
 
         x = ids[:-1]
         y = ids[1:]
@@ -286,12 +305,37 @@ def train_worker(
 
     x, y = make_arrays(pairs, tokenizer, config.context_length)
     validation_data = None
-    if len(x) >= 10:
+    validation_group_count = 0
+    target_groups: dict[str, list[int]] = {}
+    for index, (_, target) in enumerate(pairs):
+        normalized_target = json.dumps(
+            json.loads(target), sort_keys=True, separators=(",", ":")
+        )
+        target_groups.setdefault(normalized_target, []).append(index)
+
+    # Keep paraphrases of the same exact target together. A row-wise random
+    # split can leak identical geometry into train and validation and produce
+    # falsely reassuring validation loss.
+    if len(x) >= 10 and len(target_groups) >= 2:
         rng = np.random.default_rng(43)
-        order = rng.permutation(len(x))
-        validation_count = max(1, int(len(order) * 0.15))
-        validation_indices = order[:validation_count]
-        training_indices = order[validation_count:]
+        group_keys = list(target_groups)
+        rng.shuffle(group_keys)
+        validation_group_count = max(
+            1,
+            min(len(group_keys) - 1, int(round(len(group_keys) * 0.15))),
+        )
+        validation_targets = set(group_keys[:validation_group_count])
+        validation_indices = np.asarray([
+            index
+            for target_key in validation_targets
+            for index in target_groups[target_key]
+        ], dtype=np.int32)
+        training_indices = np.asarray([
+            index
+            for target_key, indices in target_groups.items()
+            if target_key not in validation_targets
+            for index in indices
+        ], dtype=np.int32)
         validation_data = (x[validation_indices], y[validation_indices])
         x, y = x[training_indices], y[training_indices]
 
@@ -365,6 +409,10 @@ def train_worker(
         "epochs_requested": epochs,
         "epochs_completed": len(history.history["loss"]),
         "final_training_loss": float(history.history["loss"][-1]),
+        "validation_split_strategy": "grouped_by_exact_target",
+        "unique_target_groups": len(target_groups),
+        "validation_target_groups": validation_group_count,
+        "complete_targets_required": True,
         "final_validation_loss": (
             float(history.history["val_loss"][-1])
             if "val_loss" in history.history else None
@@ -420,7 +468,7 @@ def main() -> None:
             Path(args.output_root) / "ori-3d",
             base_model_dir,
             epochs=args.cad_epochs,
-            learning_rate=1e-5,
+            learning_rate=2e-5,
             eval_pairs=cad_eval_examples(),
         )
 
