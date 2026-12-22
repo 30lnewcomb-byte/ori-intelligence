@@ -49,6 +49,43 @@ def _as_numpy(value: Any) -> np.ndarray:
     return np.asarray(value.numpy() if hasattr(value, "numpy") else value)
 
 
+DETECTION_OUTPUT_KEYS = (
+    "detection_boxes",
+    "detection_scores",
+    "detection_classes",
+    "num_detections",
+)
+
+
+def normalize_detector_outputs(output: Any) -> dict[str, Any]:
+    """Normalize the documented EfficientDet tuple and SavedModel mappings.
+
+    The TF Hub module's callable interface may return the four tensors as a
+    tuple in this order: boxes, scores, classes, count. A SavedModel serving
+    signature returns a mapping. Keep both interfaces behind one contract.
+    """
+    if isinstance(output, dict):
+        normalized = {}
+        for key, value in output.items():
+            name = str(key).split(":", 1)[0].rsplit("/", 1)[-1]
+            normalized[name] = value
+        if all(key in normalized for key in DETECTION_OUTPUT_KEYS):
+            return {key: normalized[key] for key in DETECTION_OUTPUT_KEYS}
+        available = sorted(normalized)
+        raise ValueError(
+            "Object detector mapping is missing required tensors; "
+            f"available outputs: {available[:12]}."
+        )
+
+    if isinstance(output, (tuple, list)) and len(output) == 4:
+        return dict(zip(DETECTION_OUTPUT_KEYS, output))
+
+    raise ValueError(
+        "Object detector returned an unsupported output structure "
+        f"({type(output).__name__}); expected a four-tensor tuple or mapping."
+    )
+
+
 def load_vision_bundle(root: str | Path) -> dict[str, Any] | None:
     """Load locally prepared weights; user inference never downloads models."""
     directory = Path(root)
@@ -131,15 +168,10 @@ def _detect_objects(detector: Any, image: Image.Image) -> list[dict[str, Any]]:
     image.thumbnail((DETECTOR_MAX_SIDE, DETECTOR_MAX_SIDE), Image.Resampling.BICUBIC)
     pixels = np.asarray(image, dtype=np.uint8)[np.newaxis, ...]
     try:
-        output = detector(pixels)
+        raw_output = detector(pixels)
     except Exception as exc:
         raise ValueError(f"Object detector inference failed: {type(exc).__name__}.") from exc
-    if not isinstance(output, dict):
-        raise ValueError("Object detector returned an unsupported output structure.")
-
-    required = ("detection_boxes", "detection_scores", "detection_classes", "num_detections")
-    if any(key not in output for key in required):
-        raise ValueError("Object detector output is missing required detection tensors.")
+    output = normalize_detector_outputs(raw_output)
 
     boxes = _as_numpy(output["detection_boxes"])
     scores = _as_numpy(output["detection_scores"])
