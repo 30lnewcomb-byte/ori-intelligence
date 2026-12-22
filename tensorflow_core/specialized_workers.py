@@ -14,7 +14,6 @@ from typing import Any
 import tensorflow as tf
 
 from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
-from tensorflow_core.cad_training_data import cad_task_prefix
 from tensorflow_core.cad_decoding import generate_cad_candidates
 
 
