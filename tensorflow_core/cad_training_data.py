@@ -3,6 +3,18 @@
 import json
 
 
+CAD_SYSTEM_PROMPT = (
+    'Return exactly one compact JSON object shaped as {"operations":[...]}. '
+    "Do not add prose, Markdown, or code fences. Preserve requested dimensions "
+    "and use only supported CAD operations."
+)
+
+
+def cad_task_prefix(prompt: str) -> str:
+    """Build the shared CAD instruction used by both training and inference."""
+    return f"Instruction: {CAD_SYSTEM_PROMPT}\nTask: {prompt.strip()}\nResult:"
+
+
 def _cad_plan(operations: list[dict]) -> str:
     return json.dumps({"operations": operations}, separators=(",", ":"))
 

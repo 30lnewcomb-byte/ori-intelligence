@@ -8,7 +8,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from tensorflow_core.cad_compiler import validate_cad_solid_plan
 from tensorflow_core.cad_plan_validation import validate_cad_plan
-from tensorflow_core.cad_training_data import cad_eval_examples, cad_examples
+from tensorflow_core.cad_training_data import (
+    CAD_SYSTEM_PROMPT,
+    cad_eval_examples,
+    cad_examples,
+    cad_task_prefix,
+)
 
 
 class SpecialistCadDataTests(unittest.TestCase):
@@ -24,6 +29,19 @@ class SpecialistCadDataTests(unittest.TestCase):
                 plan = json.loads(target)
                 validate_cad_plan(plan)
                 validate_cad_solid_plan(plan)
+
+    def test_3d_training_evaluation_and_runtime_share_json_instruction(self):
+        expected = cad_task_prefix("Create a 20 mm cube.")
+        self.assertTrue(expected.startswith("Instruction: "))
+        self.assertIn('{"operations":[...]}', CAD_SYSTEM_PROMPT)
+        self.assertTrue(expected.endswith("Task: Create a 20 mm cube.\nResult:"))
+
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
+        self.assertIn("prefix_builder = cad_task_prefix if worker_id == \"ori-3d\" else None", trainer)
+        self.assertIn("cad_task_prefix(prompt)", trainer)
+        self.assertIn("cad_task_prefix(prompt)", workers)
+        self.assertIn("220 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
