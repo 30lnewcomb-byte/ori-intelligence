@@ -54,6 +54,24 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         self.assertGreaterEqual(len(rows), 24)
         self.assertTrue(all(" Ori:" in row["text"] for row in rows))
 
+    def test_conversation_training_data_is_substantial_and_varied(self):
+        rows = read_rows("ori_small_incremental.jsonl")
+        conversations = [row for row in rows if row.get("category") == "conversation"]
+        self.assertGreaterEqual(len(conversations), 60)
+        self.assertTrue(all(len(row["text"].split(" Ori:", 1)[1].split()) >= 3 for row in conversations))
+
+    def test_conversation_evaluation_is_held_out(self):
+        training_rows = read_rows("ori_small_incremental.jsonl")
+        evaluation_rows = read_rows("ori_eval_expanded.jsonl")
+        training_prompts = {
+            " ".join(row["text"].split(" Ori:", 1)[0].removeprefix("User:").split()).casefold()
+            for row in training_rows
+        }
+        greeting_rows = [row for row in evaluation_rows if row.get("category") == "conversation"]
+        evaluation_prompts = {" ".join(row["prompt"].split()).casefold() for row in greeting_rows}
+        self.assertGreaterEqual(len(greeting_rows), 10)
+        self.assertTrue(training_prompts.isdisjoint(evaluation_prompts))
+
     def test_small_incremental_examples_are_unique(self):
         rows = read_rows("ori_small_incremental.jsonl")
         normalized = [" ".join(row["text"].split()).casefold() for row in rows]
@@ -90,11 +108,11 @@ class IncrementalTrainingDataTests(unittest.TestCase):
             "everyday_reasoning", "creative",
         }.issubset(categories))
 
-    def test_incremental_build_fine_tunes_core_and_small(self):
+    def test_incremental_build_can_fine_tune_small_without_core(self):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
-        self.assertIn("--core-data tensorflow_core/data/ori_core_incremental.jsonl", script)
-        self.assertIn("--core-eval-data tensorflow_core/data/ori_core_eval_incremental.jsonl", script)
-        self.assertNotIn("--skip-core", script)
+        self.assertIn("ORI_FINE_TUNE_SMALL_ONLY", script)
+        self.assertIn("FINE_TUNE_EXTRA_ARGS+=(--skip-core)", script)
+        self.assertIn("--small-data tensorflow_core/data/ori_small_incremental.jsonl", script)
 
     def test_incremental_script_reuses_weights_and_tokenizer(self):
         script = (
