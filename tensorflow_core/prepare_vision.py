@@ -8,6 +8,11 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 
+try:
+    from .vision import normalize_detector_outputs
+except ImportError:  # Also support the direct-script build invocation.
+    from vision import normalize_detector_outputs
+
 EFFICIENTDET_URL = "https://tfhub.dev/tensorflow/efficientdet/lite0/detection/1?tf-hub-format=compressed"
 MAX_COMPRESSED_MODEL_BYTES = 100 * 1024 * 1024
 MAX_UNCOMPRESSED_MODEL_BYTES = 400 * 1024 * 1024
@@ -135,15 +140,26 @@ def prepare_detector(output: Path) -> None:
     if infer is None:
         raise RuntimeError("EfficientDet-Lite0 has no callable SavedModel inference interface.")
     sample = tf.zeros((1, 320, 320, 3), dtype=tf.uint8)
-    result = infer(sample)
-    required = {"detection_boxes", "detection_scores", "detection_classes", "num_detections"}
-    if not isinstance(result, dict) or not required.issubset(result):
-        raise RuntimeError("EfficientDet-Lite0 output is missing required detection tensors.")
+    try:
+        outputs = normalize_detector_outputs(infer(sample))
+    except (TypeError, ValueError) as exc:
+        signatures = sorted(getattr(detector, "signatures", {}).keys())
+        raise RuntimeError(
+            "EfficientDet-Lite0 smoke test could not normalize model outputs; "
+            f"available signatures: {signatures}. {exc}"
+        ) from exc
+
+    # Catch an incompatible export before caching it. Runtime parsing performs
+    # the detailed shape, count, score, category, and box validation.
+    for key in ("detection_boxes", "detection_scores", "detection_classes", "num_detections"):
+        if outputs[key] is None:
+            raise RuntimeError(f"EfficientDet-Lite0 returned an empty {key} tensor.")
 
     saved_model = detector_path / "saved_model.pb"
     print({
         "model": "efficientdet-lite0-coco",
         "saved_model_bytes": saved_model.stat().st_size,
+        "output_interface": "four-tensor tuple or named mapping",
         "source": EFFICIENTDET_URL.split("?")[0],
     })
 
