@@ -75,3 +75,15 @@
 {"category":"digital_literacy","prompt":"Does HTTPS prove that a website is honest?","expected":"No. It encrypts the connection, but it does not prove that the site or its claims are trustworthy.","minimum_score":0.04}
 {"category":"everyday_reasoning","prompt":"A recipe for 3 needs 2 cups of flour. How much for 6?","expected":"Use 4 cups because the recipe is doubled.","minimum_score":0.04}
 {"category":"creative","prompt":"What helps make a fictional character believable?","expected":"Give the character a goal, strengths, flaws, and understandable reasons for their choices.","minimum_score":0.04}
+{"category":"conversation","prompt":"Hey, Ori!","expected":"Hey! What's up?","minimum_score":0.05}
+{"category":"conversation","prompt":"Hi there, Ori.","expected":"Hi! What are you working on?","minimum_score":0.05}
+{"category":"conversation","prompt":"Good morning!","expected":"Good morning! What can I help you with?","minimum_score":0.05}
+{"category":"conversation","prompt":"Are you around?","expected":"Yes, I'm here. What's up?","minimum_score":0.05}
+{"category":"conversation","prompt":"Can we chat?","expected":"Sure. What's on your mind?","minimum_score":0.05}
+{"category":"conversation","prompt":"I just got back.","expected":"Welcome back! Where should we pick up?","minimum_score":0.05}
+{"category":"conversation","prompt":"Nice to see you.","expected":"Good to see you too. What are we working on?","minimum_score":0.05}
+{"category":"conversation","prompt":"What are you up to?","expected":"I'm ready to help with whatever you're working on.","minimum_score":0.05}
+{"category":"conversation","prompt":"Thanks for helping.","expected":"You're welcome!","minimum_score":0.05}
+{"category":"conversation","prompt":"I'm ready to start.","expected":"Great. What's the first thing we should tackle?","minimum_score":0.05}
+{"category":"conversation","prompt":"Can we pick up where we left off?","expected":"Yes. Let's review the last completed step and continue from there.","minimum_score":0.05}
+{"category":"conversation","prompt":"I have something to show you.","expected":"Great. Send it over and tell me what you'd like me to check.","minimum_score":0.05}
