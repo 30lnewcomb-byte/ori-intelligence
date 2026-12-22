@@ -160,7 +160,7 @@ def evaluate_cad_generation(
         generated, finish_reason = model.generate(
             tokenizer,
             cad_task_prefix(prompt),
-            max_new_tokens=512,
+            max_new_tokens=448,
             temperature=0.0,
             top_k=1,
             repetition_penalty=1.0,
@@ -309,7 +309,7 @@ def expand_worker_context(
     ]
     source_position_index = next(
         index for index, variable in enumerate(base_model.weights)
-        if "position_embedding/embeddings" in getattr(variable, "path", variable.name)
+        if "position_embedding/embeddings" in (getattr(variable, "path", None) or getattr(variable, "name", ""))
     )
     expanded_position_index = next(
         index for index, variable in enumerate(expanded.weights)
@@ -444,10 +444,11 @@ def train_worker(
             monitor="val_loss", patience=2, restore_best_weights=True
         )
     ]
+    training_batch_size = 4 if worker_id == "ori-3d" else 8
     history = model.fit(
         x,
         y,
-        batch_size=8,
+        batch_size=training_batch_size,
         epochs=epochs,
         shuffle=True,
         verbose=1,
