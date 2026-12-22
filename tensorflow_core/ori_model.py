@@ -161,23 +161,25 @@ class OriLanguageModel(tf.keras.Model):
         max_new_tokens: int = 96,
         temperature: float = 0.2,
         top_k: int = 20,
+        repetition_penalty: float = 1.08,
     ) -> tuple[str, str]:
-        """Generate text from learned weights and return (text, finish_reason)."""
+        """Generate text and return (output, finish reason).
+
+        Set repetition_penalty=1.0 for structured formats such as JSON where
+        repeated keys, delimiters, and schema tokens are expected.
+        """
         if not prompt.strip():
             raise ValueError("Generation prompt is empty.")
         if max_new_tokens < 1 or max_new_tokens > 256:
             raise ValueError("max_new_tokens must be between 1 and 256.")
         if temperature < 0 or temperature > 2:
             raise ValueError("temperature must be between 0 and 2.")
+        if repetition_penalty < 1.0 or repetition_penalty > 2.0:
+            raise ValueError("repetition_penalty must be between 1.0 and 2.0.")
 
         context = tokenizer.encode(prompt, add_bos=True, add_eos=False)
         context = context[-self.config.context_length :]
         generated: list[int] = []
-
-        # A compact model benefits from a small repetition penalty during
-        # sampling. This changes token probabilities rather than choosing a
-        # scripted answer, helping it avoid getting trapped in short loops.
-        repetition_penalty = 1.08
         min_generated_tokens = min(2, max_new_tokens)
 
         for step in range(max_new_tokens):
@@ -185,8 +187,11 @@ class OriLanguageModel(tf.keras.Model):
                 tf.constant([context], dtype=tf.int32)
             )[0]
 
+            # Penalizing every token seen in the recent window can corrupt
+            # structured output: JSON legitimately repeats keys like "kind",
+            # braces, commas, and quotes. A value of 1.0 disables the penalty.
             recent_ids = set(generated[-24:])
-            if recent_ids:
+            if repetition_penalty > 1.0 and recent_ids:
                 recent_tensor = tf.constant(sorted(recent_ids), dtype=tf.int32)
                 recent_logits = tf.gather(logits, recent_tensor)
                 recent_logits = tf.where(
