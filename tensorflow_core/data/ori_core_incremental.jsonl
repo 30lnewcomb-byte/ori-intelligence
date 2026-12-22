@@ -43,3 +43,39 @@
 {"label":"troubleshooting","text":"a TypeScript build reports a type error"}
 {"label":"troubleshooting","text":"the page layout breaks at a narrow viewport"}
 {"label":"troubleshooting","text":"the function works for normal input but fails on an empty list"}
+{"label":"conversation","text":"can we talk through this idea together"}
+{"label":"conversation","text":"i am back and ready to continue"}
+{"label":"conversation","text":"let's pause and chat about something else"}
+{"label":"conversation","text":"that sounds good, keep going"}
+{"label":"conversation","text":"can you explain it casually"}
+{"label":"conversation","text":"thanks, that was helpful"}
+{"label":"question","text":"what causes the seasons on Earth"}
+{"label":"question","text":"why do leaves change color"}
+{"label":"question","text":"what is the difference between weather and climate"}
+{"label":"question","text":"how does a search engine find web pages"}
+{"label":"question","text":"what does a thesis statement do"}
+{"label":"question","text":"why does correlation not prove causation"}
+{"label":"coding","text":"write a small Python function to calculate an average"}
+{"label":"coding","text":"show me how to parse JSON in JavaScript"}
+{"label":"coding","text":"create a TypeScript type for a settings object"}
+{"label":"coding","text":"add a unit test for an empty input case"}
+{"label":"coding","text":"write accessible HTML for a labeled form"}
+{"label":"coding","text":"help me write a CSS media query"}
+{"label":"planning","text":"make a study plan for a science topic"}
+{"label":"planning","text":"break this assignment into smaller steps"}
+{"label":"planning","text":"organize these notes into sections"}
+{"label":"planning","text":"compare the simplest ways to build this feature"}
+{"label":"planning","text":"make a checklist for reviewing a project"}
+{"label":"planning","text":"help me decide what to work on first"}
+{"label":"troubleshooting","text":"my browser cannot open a website that used to work"}
+{"label":"troubleshooting","text":"my Python script works except for empty input"}
+{"label":"troubleshooting","text":"the layout looks fine on desktop but breaks on mobile"}
+{"label":"troubleshooting","text":"my computer says the disk is full"}
+{"label":"troubleshooting","text":"the test passes alone but fails with the full test suite"}
+{"label":"troubleshooting","text":"the numbers in my calculation do not match the estimate"}
+{"label":"creative","text":"invent a setting for a science fiction story"}
+{"label":"creative","text":"give me three ideas for a puzzle game"}
+{"label":"creative","text":"write a playful opening for a short story"}
+{"label":"creative","text":"create a character with an unusual goal"}
+{"label":"creative","text":"brainstorm metaphors for a stormy day"}
+{"label":"creative","text":"come up with names for a fictional city"}
