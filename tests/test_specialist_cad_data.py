@@ -2,6 +2,9 @@
 
 import json
 import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 from tensorflow_core.cad_compiler import validate_cad_solid_plan
 from tensorflow_core.cad_plan_validation import validate_cad_plan
@@ -21,6 +24,14 @@ class SpecialistCadDataTests(unittest.TestCase):
                 plan = json.loads(target)
                 validate_cad_plan(plan)
                 validate_cad_solid_plan(plan)
+
+    def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn("generated_preview", trainer)
+        self.assertIn("cad_quality_report.json", trainer)
+        self.assertIn("matches_reference_geometry", trainer)
+        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
+        self.assertIn("No worker weights were promoted", trainer)
 
     def test_held_out_examples_are_separate_and_validate(self):
         training_prompts = {prompt for prompt, _ in cad_examples()}
