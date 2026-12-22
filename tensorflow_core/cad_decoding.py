@@ -31,11 +31,13 @@ def generate_cad_candidates(
     prompt: str,
     *,
     max_new_tokens: int = 448,
+    expected_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate candidates until one passes both schema and solid validation.
+    """Generate candidates until all requested validation criteria are met.
 
-    The same schedule is used by training evaluation and runtime inference.
-    Reference matching remains an external evaluation-only check.
+    Runtime inference requires a schema-valid closed solid. Held-out evaluation
+    can also provide an expected_plan, in which case a merely valid but
+    geometrically different solid is rejected and the bounded retry continues.
     """
     worker_prompt = cad_task_prefix(prompt)
     attempts: list[dict[str, Any]] = []
@@ -75,6 +77,14 @@ def generate_cad_candidates(
         except (TypeError, ValueError) as exc:
             error = str(exc)
 
+        reference_match = (
+            plan == expected_plan
+            if expected_plan is not None and isinstance(plan, dict)
+            else None
+        )
+        if solid_valid and expected_plan is not None and not reference_match:
+            error = "Candidate is a valid solid but does not match the exact reference geometry."
+
         record = {
             "attempt": attempt_index,
             "temperature": temperature,
@@ -82,6 +92,7 @@ def generate_cad_candidates(
             "finish_reason": finish_reason,
             "schema_valid": schema_valid,
             "solid_valid": solid_valid,
+            "matches_reference_geometry": reference_match,
             "error": error,
             "generated": generated,
             "plan": plan,
@@ -93,7 +104,8 @@ def generate_cad_candidates(
         })
         last = record
         previous_error = error or "The candidate was not a closed, non-zero-volume solid."
-        if solid_valid:
+        acceptable = solid_valid and (expected_plan is None or reference_match is True)
+        if acceptable:
             selected = record
             break
 
@@ -112,6 +124,7 @@ def generate_cad_candidates(
         "plan": result["plan"],
         "schema_valid": result["schema_valid"],
         "solid_valid": result["solid_valid"],
+        "matches_reference_geometry": result.get("matches_reference_geometry"),
         "selected_attempt": result["attempt"] if selected else None,
         "attempts": attempts,
     }
