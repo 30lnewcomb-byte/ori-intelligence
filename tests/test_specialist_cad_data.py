@@ -47,6 +47,15 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("cad_task_prefix(prompt)", decoder)
         self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 
+    def test_held_out_evaluation_retries_valid_but_nonmatching_geometry(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        decoder = (ROOT / "tensorflow_core" / "cad_decoding.py").read_text(encoding="utf-8")
+
+        self.assertIn("expected_plan=expected_plan", trainer)
+        self.assertIn("reference_match = (", decoder)
+        self.assertIn("Candidate is a valid solid but does not match the exact reference geometry.", decoder)
+        self.assertIn("expected_plan is None or reference_match is True", decoder)
+
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         self.assertIn("generated_preview", trainer)
