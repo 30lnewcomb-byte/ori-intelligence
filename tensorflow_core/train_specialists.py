@@ -497,6 +497,11 @@ def train_worker(
     summary = {
         "worker": worker_id,
         "initialized_from_pretrained_ori_small": True,
+        "context_length": config.context_length,
+        "context_expanded_for_long_cad_targets": (
+            worker_id == "ori-3d" and config.context_length > 256
+        ),
+        "training_batch_size": training_batch_size,
         "base_model_dir": str(base_model_dir),
         "training_examples": len(pairs),
         "epochs_requested": epochs,
