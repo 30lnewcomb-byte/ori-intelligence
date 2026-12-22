@@ -12,6 +12,8 @@ class CoderPromotionGateTests(unittest.TestCase):
         self.assertIn("same_config and same_tokenizer", trainer)
         self.assertIn('initialization_source = "cached-ori-coder"', trainer)
         self.assertIn("base_model.load_weights(previous_weights_path)", trainer)
+        self.assertIn("base_model.set_weights(base_weights)", trainer)
+        self.assertIn("falling back to Ori Small", trainer)
 
     def test_coder_checkpoint_is_restored_when_held_out_loss_regresses(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
