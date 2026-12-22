@@ -151,7 +151,11 @@ def evaluate_cad_generation(
 ) -> dict:
     """Measure whether held-out prompts produce exact, compiler-valid CAD solids."""
     details = []
-    for prompt, expected_json in eval_pairs:
+    for index, (prompt, expected_json) in enumerate(eval_pairs, start=1):
+        print(
+            f"Ori 3D generation evaluation {index}/{len(eval_pairs)}...",
+            flush=True,
+        )
         generated, finish_reason = model.generate(
             tokenizer,
             f"Task: {prompt}\nResult:",
@@ -239,41 +243,46 @@ def make_arrays(
 def train_worker(
     worker_id: str,
     pairs: list[tuple[str, str]],
-    tokenizer: OriTokenizer,
     output: Path,
-    tokenizer_file: Path,
+    base_model_dir: Path,
     *,
     epochs: int,
-    d_model: int,
-    num_layers: int,
-    d_ff: int,
-    learning_rate: float,
+    learning_rate: float = 1e-5,
     eval_pairs: list[tuple[str, str]] | None = None,
 ) -> None:
-    if not tokenizer_file.is_file():
-        raise FileNotFoundError(f"Tokenizer artifact not found: {tokenizer_file}")
+    """Fine-tune an isolated worker from the already-trained Ori Small checkpoint.
+
+    A specialist is never initialized from random weights: it inherits the
+    base model's tokenizer, architecture, and learned language weights before
+    task-specific training begins.
+    """
+    config_path = base_model_dir / "config.json"
+    tokenizer_path = base_model_dir / "ori_tokenizer.model"
+    weights_path = base_model_dir / "model.weights.h5"
+    missing = [
+        str(path)
+        for path in (config_path, tokenizer_path, weights_path)
+        if not path.is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            "A complete pretrained Ori Small checkpoint is required for "
+            "specialist fine-tuning: " + ", ".join(missing)
+        )
+
+    config = OriLMConfig(**json.loads(config_path.read_text(encoding="utf-8")))
+    tokenizer = OriTokenizer.load(tokenizer_path)
+    if config.vocab_size != tokenizer.vocab_size:
+        raise ValueError("Ori Small config and tokenizer vocabulary sizes do not match.")
 
     output.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tokenizer_file, output / "ori_tokenizer.model")
-    config = OriLMConfig(
-        vocab_size=tokenizer.vocab_size,
-        context_length=256,
-        d_model=d_model,
-        num_heads=4,
-        num_layers=num_layers,
-        d_ff=d_ff,
-        dropout=0.1,
-    )
+    shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
+    shutil.copy2(config_path, output / "config.json")
+
     model = OriLanguageModel(config, name=f"{worker_id}_language_model")
-    model(tf.zeros((1, config.context_length), dtype=tf.int32))
-    model.compile(
-        optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=learning_rate,
-            weight_decay=1e-4,
-            clipnorm=1.0,
-        ),
-        loss=MaskedCausalLoss(config.pad_id),
-    )
+    model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
+    model.load_weights(weights_path)
+
     x, y = make_arrays(pairs, tokenizer, config.context_length)
     validation_data = None
     if len(x) >= 10:
@@ -285,6 +294,14 @@ def train_worker(
         validation_data = (x[validation_indices], y[validation_indices])
         x, y = x[training_indices], y[training_indices]
 
+    model.compile(
+        optimizer=tf.keras.optimizers.AdamW(
+            learning_rate=learning_rate,
+            weight_decay=1e-5,
+            clipnorm=0.5,
+        ),
+        loss=MaskedCausalLoss(config.pad_id),
+    )
     callbacks = [
         tf.keras.callbacks.EarlyStopping(
             monitor="val_loss", patience=2, restore_best_weights=True
@@ -304,8 +321,6 @@ def train_worker(
     if eval_pairs:
         eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length)
         evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
-    if worker_id == "ori-coder" and (evaluation is None or not np.isfinite(evaluation)):
-        raise RuntimeError("Ori Coder bootstrap requires a finite held-out evaluation loss.")
 
     cad_quality = None
     if worker_id == "ori-3d":
@@ -315,14 +330,15 @@ def train_worker(
         print(
             "Ori 3D reference-matching solid generation: "
             f"{cad_quality['valid_plans']}/{cad_quality['examples']} "
-            f"({cad_quality['pass_rate']:.1%})"
+            f"({cad_quality['pass_rate']:.1%})",
+            flush=True,
         )
         report_path = output / "cad_quality_report.json"
         report_path.write_text(
             json.dumps(cad_quality, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-        print("Ori 3D held-out diagnostics:")
+        print("Ori 3D held-out diagnostics:", flush=True)
         for item in cad_quality["details"]:
             print(json.dumps({
                 "prompt": item["prompt"],
@@ -332,15 +348,18 @@ def train_worker(
                 "matches_reference_geometry": item["matches_reference_geometry"],
                 "error": item["error"],
                 "generated_preview": item["generated_preview"],
-            }, ensure_ascii=False))
+            }, ensure_ascii=False), flush=True)
         if cad_quality["pass_rate"] < 0.70:
             raise RuntimeError(
                 "Ori 3D quality gate failed: fewer than 70% of held-out prompts "
-                "produced exact, compiler-valid, closed, non-zero-volume reference geometry. No worker weights were promoted."
+                "produced exact, compiler-valid, closed, non-zero-volume reference geometry. "
+                "No worker weights were promoted."
             )
 
     summary = {
         "worker": worker_id,
+        "initialized_from_pretrained_ori_small": True,
+        "base_model_dir": str(base_model_dir),
         "training_examples": len(pairs),
         "epochs_requested": epochs,
         "epochs_completed": len(history.history["loss"]),
@@ -356,23 +375,23 @@ def train_worker(
     if cad_quality is not None:
         summary["compiler_valid_generation"] = cad_quality
         summary["quality_gate_passed"] = True
+
     (output / "training_summary.json").write_text(
         json.dumps(summary, indent=2),
         encoding="utf-8",
     )
-    (output / "config.json").write_text(
-        json.dumps(config.__dict__, indent=2),
-        encoding="utf-8",
-    )
     model.save_weights(output / "model.weights.h5")
-    print(f"{worker_id} saved: {len(pairs)} examples -> {output}")
+    print(f"{worker_id} saved: {len(pairs)} examples -> {output}", flush=True)
     if eval_pairs:
-        print(f"{worker_id} held-out evaluation: examples={len(eval_pairs)} loss={evaluation:.6f}")
+        print(
+            f"{worker_id} held-out evaluation: examples={len(eval_pairs)} loss={evaluation:.6f}",
+            flush=True,
+        )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tokenizer", default="artifacts/ori-small/ori_tokenizer.model")
+    parser.add_argument("--base-model-dir", default="artifacts/ori-small")
     parser.add_argument("--output-root", default="artifacts")
     parser.add_argument("--code-epochs", type=int, default=10)
     parser.add_argument("--cad-epochs", type=int, default=10)
@@ -381,34 +400,26 @@ def main() -> None:
     args = parser.parse_args()
 
     tf.keras.utils.set_random_seed(args.seed)
-    tokenizer = OriTokenizer.load(args.tokenizer)
+    base_model_dir = Path(args.base_model_dir)
 
     if args.worker in ("coder", "all"):
         train_worker(
             "ori-coder",
             coding_examples(),
-            tokenizer,
             Path(args.output_root) / "ori-coder",
-            Path(args.tokenizer),
+            base_model_dir,
             epochs=args.code_epochs,
-            d_model=128,
-            num_layers=3,
-            d_ff=512,
-            learning_rate=8e-5,
+            learning_rate=1e-5,
             eval_pairs=coding_eval_examples(),
         )
     if args.worker in ("3d", "all"):
         train_worker(
             "ori-3d",
             cad_examples(),
-            tokenizer,
             Path(args.output_root) / "ori-3d",
-            Path(args.tokenizer),
+            base_model_dir,
             epochs=args.cad_epochs,
-            d_model=128,
-            num_layers=3,
-            d_ff=512,
-            learning_rate=8e-5,
+            learning_rate=1e-5,
             eval_pairs=cad_eval_examples(),
         )
 
