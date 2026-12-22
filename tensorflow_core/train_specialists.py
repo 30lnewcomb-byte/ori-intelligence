@@ -308,9 +308,7 @@ def train_worker(
     validation_group_count = 0
     target_groups: dict[str, list[int]] = {}
     for index, (_, target) in enumerate(pairs):
-        normalized_target = json.dumps(
-            json.loads(target), sort_keys=True, separators=(",", ":")
-        )
+        normalized_target = " ".join(target.split())
         target_groups.setdefault(normalized_target, []).append(index)
 
     # Keep paraphrases of the same exact target together. A row-wise random
