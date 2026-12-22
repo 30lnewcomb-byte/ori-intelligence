@@ -184,5 +184,61 @@ class SystemPromptHintTests(unittest.TestCase):
         self.assertLessEqual(len(hint), len("System instructions: ") + 1 + 2000)
 
 
+
+
+class PromptBudgetTests(unittest.TestCase):
+    class FakeTokenizer:
+        def encode(self, text, add_bos=True, add_eos=False):
+            parts = text.split()
+            return ([0] if add_bos else []) + parts + ([1] if add_eos else [])
+
+        def decode(self, ids):
+            return " ".join(str(value) for value in ids)
+
+    def test_prompt_matches_training_shape_and_omits_large_system_context(self):
+        from tensorflow_core.chat_protocol import build_chat_prompt
+
+        prompt = build_chat_prompt(
+            [
+                {"role": "system", "content": "A very long system prompt that is not part of training."},
+                {"role": "user", "content": "hi Ori"},
+            ],
+            tokenizer=self.FakeTokenizer(),
+            max_context_tokens=32,
+        )
+        self.assertEqual(prompt, "User: hi Ori Ori:")
+        self.assertNotIn("system prompt", prompt)
+
+    def test_prompt_drops_old_history_to_fit_context(self):
+        from tensorflow_core.chat_protocol import build_chat_prompt
+
+        tokenizer = self.FakeTokenizer()
+        prompt = build_chat_prompt(
+            [
+                {"role": "user", "content": "old question words"},
+                {"role": "assistant", "content": "old answer words"},
+                {"role": "user", "content": "recent greeting"},
+            ],
+            tokenizer=tokenizer,
+            max_context_tokens=8,
+        )
+        self.assertNotIn("old", prompt)
+        self.assertIn("recent greeting", prompt)
+        self.assertLessEqual(len(tokenizer.encode(prompt, add_bos=True)), 8)
+
+    def test_long_user_message_is_truncated_without_losing_role_markers(self):
+        from tensorflow_core.chat_protocol import build_chat_prompt
+
+        tokenizer = self.FakeTokenizer()
+        prompt = build_chat_prompt(
+            [{"role": "user", "content": "one two three four five six seven eight nine ten"}],
+            tokenizer=tokenizer,
+            max_context_tokens=8,
+        )
+        self.assertTrue(prompt.startswith("User:"))
+        self.assertTrue(prompt.endswith("Ori:"))
+        self.assertLessEqual(len(tokenizer.encode(prompt, add_bos=True)), 8)
+
+
 if __name__ == "__main__":
     unittest.main()
