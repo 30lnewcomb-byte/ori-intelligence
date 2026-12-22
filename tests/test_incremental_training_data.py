@@ -94,19 +94,47 @@ class IncrementalTrainingDataTests(unittest.TestCase):
             " ".join(row["text"].split(" Ori:", 1)[0].removeprefix("User:").split()).casefold()
             for row in training_rows
         }
+        # Every evaluation prompt must stay held out, including unlabelled
+        # Ori identity/tool-use examples.
         evaluation_prompts = {
             " ".join(row["prompt"].split()).casefold()
             for row in evaluation_rows
-            if row.get("category")
         }
+        replay_rows = read_rows("ori_training_expanded.jsonl")
+        replay_prompts = set()
+        for row in replay_rows:
+            replay_text = row.get("text")
+            if not isinstance(replay_text, str):
+                replay_text = (
+                    f"User: {row.get('input', '').strip()} "
+                    f"Ori: {row.get('response', '').strip()}"
+                )
+            replay_prompts.add(
+                " ".join(
+                    replay_text.split(" Ori:", 1)[0].removeprefix("User:").split()
+                ).casefold()
+            )
         self.assertTrue(evaluation_prompts)
         self.assertTrue(train_prompts.isdisjoint(evaluation_prompts))
+        self.assertTrue(replay_prompts.isdisjoint(evaluation_prompts))
         categories = {row.get("category") for row in evaluation_rows}
         self.assertTrue({
             "math", "science", "humanities", "geography", "language",
             "writing", "study_skills", "reasoning", "digital_literacy",
             "everyday_reasoning", "creative",
         }.issubset(categories))
+
+    def test_small_training_preserves_complete_response_targets(self):
+        script = (ROOT / "tensorflow_core" / "fine_tune_existing.py").read_text(encoding="utf-8")
+        self.assertIn("Keep every supervised response complete", script)
+        self.assertIn("len(response_ids) > context - 1", script)
+        self.assertIn("ids = prefix_ids + response_ids", script)
+
+    def test_small_training_balances_replay_and_deduplicates_new_examples(self):
+        script = (ROOT / "tensorflow_core" / "fine_tune_existing.py").read_text(encoding="utf-8")
+        self.assertIn("new_keys = {", script)
+        self.assertIn("min(192, len(new_texts))", script)
+        self.assertIn("learning_rate=5e-6", script)
 
     def test_incremental_build_can_fine_tune_small_without_core(self):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
