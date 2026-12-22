@@ -34,7 +34,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         expected = cad_task_prefix("Create a 20 mm cube.")
         self.assertTrue(expected.startswith("Instruction: "))
         self.assertIn('{"operations":[...]}', CAD_SYSTEM_PROMPT)
-        self.assertTrue(expected.endswith("Task: Create a 20 mm cube.\\nResult:"))
+        self.assertTrue(expected.endswith("Task: Create a 20 mm cube.\nResult:"))
 
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
