@@ -71,5 +71,8 @@ def generate_worker(
         max_new_tokens=max_tokens,
         temperature=temperature,
         top_k=top_k,
+        repetition_penalty=(
+            1.0 if worker.spec.worker_id == "ori-3d" else 1.08
+        ),
     )
     return text.split("Task:", 1)[0].strip()

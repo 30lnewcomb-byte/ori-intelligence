@@ -48,6 +48,16 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("Ori 3D generation evaluation", trainer)
         self.assertIn("flush=True", trainer)
 
+    def test_cad_generation_does_not_penalize_required_repeated_json_tokens(self):
+        model = (ROOT / "tensorflow_core" / "ori_model.py").read_text(encoding="utf-8")
+        workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+
+        self.assertIn("repetition_penalty: float = 1.08", model)
+        self.assertIn("if repetition_penalty > 1.0 and recent_ids", model)
+        self.assertIn('1.0 if worker.spec.worker_id == "ori-3d" else 1.08', workers)
+        self.assertIn("repetition_penalty=1.0", trainer)
+
     def test_held_out_examples_are_separate_and_validate(self):
         training_prompts = {prompt for prompt, _ in cad_examples()}
         evaluation = cad_eval_examples()

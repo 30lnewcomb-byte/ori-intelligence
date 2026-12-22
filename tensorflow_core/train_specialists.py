@@ -162,6 +162,7 @@ def evaluate_cad_generation(
             max_new_tokens=220,
             temperature=0.0,
             top_k=1,
+            repetition_penalty=1.0,
         )
         plan = extract_json_object(generated)
         error = None
