@@ -404,8 +404,8 @@ def cad_eval_examples() -> list[tuple[str, str]]:
          [{"kind": "cone", "radius1": 12, "radius2": 4, "height": 25, "center": True}]),
         ("Extrude an L-shaped six-vertex outline to 7 mm.",
          [{"kind": "extruded_polygon", "points": [[-18, -14], [18, -14], [18, -6], [-9, -6], [-9, 14], [-18, 14]], "height": 7, "center": True}]),
-        ("Fillet every edge of a 24 by 18 by 12 mm block with a 1 mm radius.",
-         [{"kind": "fillet", "radius": 1, "shape": {"kind": "cube", "size": [24, 18, 12], "center": True}}]),
+        ("Fillet every edge of a 27 by 19 by 11 mm block with a 0.75 mm radius.",
+         [{"kind": "fillet", "radius": 0.75, "shape": {"kind": "cube", "size": [27, 19, 11], "center": True}}]),
         ("Chamfer every edge of a 28 by 16 by 8 mm block by 1 mm.",
          [{"kind": "chamfer", "distance": 1, "shape": {"kind": "cube", "size": [28, 16, 8], "center": True}}]),
     ]
