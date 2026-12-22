@@ -313,7 +313,7 @@ def expand_worker_context(
     )
     expanded_position_index = next(
         index for index, variable in enumerate(expanded.weights)
-        if "position_embedding/embeddings" in getattr(variable, "path", variable.name)
+        if "position_embedding/embeddings" in (getattr(variable, "path", None) or getattr(variable, "name", ""))
     )
     if (
         base_position_shape[0] >= expanded_position_shape[0]
