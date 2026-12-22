@@ -20,14 +20,14 @@ try:
     from cad_compiler import validate_cad_solid_plan
     from cad_plan_validation import validate_cad_plan
     from chat_protocol import extract_json_object
-    from cad_training_data import cad_examples, cad_eval_examples
+    from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from tensorflow_core.cad_compiler import validate_cad_solid_plan
     from tensorflow_core.cad_plan_validation import validate_cad_plan
     from tensorflow_core.chat_protocol import extract_json_object
-    from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples
+    from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -158,7 +158,7 @@ def evaluate_cad_generation(
         )
         generated, finish_reason = model.generate(
             tokenizer,
-            f"Task: {prompt}\nResult:",
+            cad_task_prefix(prompt),
             max_new_tokens=220,
             temperature=0.0,
             top_k=1,
@@ -211,13 +211,14 @@ def make_arrays(
     pairs: list[tuple[str, str]],
     tokenizer: OriTokenizer,
     context: int,
+    prefix_builder=None,
 ) -> tuple[np.ndarray, np.ndarray]:
     xs: list[list[int]] = []
     ys: list[list[int]] = []
     pad = tokenizer.vocab["<pad>"]
 
     for prompt, result in pairs:
-        prefix = f"Task: {prompt}\nResult:"
+        prefix = prefix_builder(prompt) if prefix_builder else f"Task: {prompt}\nResult:"
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         result_ids = tokenizer.encode(result, add_bos=False, add_eos=True)
         ids = (prefix_ids + result_ids)[: context + 1]
@@ -284,7 +285,8 @@ def train_worker(
     model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
     model.load_weights(weights_path)
 
-    x, y = make_arrays(pairs, tokenizer, config.context_length)
+    prefix_builder = cad_task_prefix if worker_id == "ori-3d" else None
+    x, y = make_arrays(pairs, tokenizer, config.context_length, prefix_builder)
     validation_data = None
     if len(x) >= 10:
         rng = np.random.default_rng(43)
@@ -320,7 +322,7 @@ def train_worker(
     )
     evaluation = None
     if eval_pairs:
-        eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length)
+        eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length, prefix_builder)
         evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
 
     cad_quality = None
