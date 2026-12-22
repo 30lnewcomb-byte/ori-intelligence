@@ -47,7 +47,7 @@ def generate_cad_candidates(
         attempt_prompt = worker_prompt
         if previous_error is not None:
             attempt_prompt += (
-                "\\nCorrection: The previous candidate was rejected: "
+                "\nCorrection: The previous candidate was rejected: "
                 f"{previous_error}. Generate a fresh complete JSON object. "
                 "Use exact field names, commas, colons, and three-number vectors; "
                 "preserve every requested dimension and produce a closed solid."
