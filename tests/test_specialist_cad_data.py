@@ -2,6 +2,9 @@
 
 import json
 import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 from tensorflow_core.cad_compiler import validate_cad_solid_plan
 from tensorflow_core.cad_plan_validation import validate_cad_plan
