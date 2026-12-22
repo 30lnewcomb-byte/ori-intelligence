@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, replace
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -20,11 +21,13 @@ try:
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
+    from candidate_acceptance import candidate_improves_eval_loss
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from tensorflow_core.cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
+    from tensorflow_core.candidate_acceptance import candidate_improves_eval_loss
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -379,13 +382,64 @@ def train_worker(
         raise ValueError("Ori Small config and tokenizer vocabulary sizes do not match.")
 
     output.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
 
-    # Load the original Ori Small checkpoint first. The 3D worker then receives
-    # an expanded position table without reinitializing any pretrained weights.
+    # Coder continuation starts from the cached specialist checkpoint when its
+    # config and tokenizer still match. Otherwise it safely falls back to Ori
+    # Small. This makes repeated Coder passes incremental instead of restarting
+    # from the base model every time.
+    initialization_source = "ori-small-base"
+    previous_config_path = output / "config.json"
+    previous_tokenizer_path = output / "ori_tokenizer.model"
+    previous_weights_path = output / "model.weights.h5"
+    use_cached_coder = False
+    if worker_id == "ori-coder" and all(
+        item.is_file()
+        for item in (
+            previous_config_path,
+            previous_tokenizer_path,
+            previous_weights_path,
+        )
+    ):
+        try:
+            previous_config = OriLMConfig(
+                **json.loads(previous_config_path.read_text(encoding="utf-8"))
+            )
+            same_config = asdict(previous_config) == asdict(config)
+            same_tokenizer = (
+                hashlib.sha256(previous_tokenizer_path.read_bytes()).digest()
+                == hashlib.sha256(tokenizer_path.read_bytes()).digest()
+            )
+            use_cached_coder = same_config and same_tokenizer
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            use_cached_coder = False
+
+    # Load base weights first; then replace them with a compatible cached Coder
+    # checkpoint when one exists. The 3D worker still expands context from base.
     base_model = OriLanguageModel(config, name=f"{worker_id}_base_language_model")
     base_model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
     base_model.load_weights(weights_path)
+    base_weights = (
+        [weight.copy() for weight in base_model.get_weights()]
+        if worker_id == "ori-coder" else None
+    )
+    if use_cached_coder:
+        try:
+            base_model.load_weights(previous_weights_path)
+            initialization_source = "cached-ori-coder"
+            print("Continuing Ori Coder from its cached specialist checkpoint.", flush=True)
+        except Exception as exc:
+            # A stale/corrupt cache must never take down the live model build.
+            base_model.set_weights(base_weights)
+            use_cached_coder = False
+            print(
+                "Cached Ori Coder checkpoint could not be loaded; safely "
+                f"falling back to Ori Small ({type(exc).__name__}).",
+                flush=True,
+            )
+    if worker_id == "ori-coder" and not use_cached_coder:
+        print("No compatible cached Ori Coder checkpoint; initializing from Ori Small.", flush=True)
+
+    shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
     model, config = expand_worker_context(
         base_model, config, worker_id=worker_id
     )
@@ -429,6 +483,17 @@ def train_worker(
         validation_data = (x[validation_indices], y[validation_indices])
         x, y = x[training_indices], y[training_indices]
 
+    eval_x = eval_y = None
+    baseline_evaluation = None
+    initial_weights = (
+        [weight.copy() for weight in model.get_weights()]
+        if worker_id == "ori-coder" else None
+    )
+    if eval_pairs:
+        eval_x, eval_y = make_arrays(
+            eval_pairs, tokenizer, config.context_length, prefix_builder
+        )
+
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
             learning_rate=learning_rate,
@@ -437,6 +502,15 @@ def train_worker(
         ),
         loss=MaskedCausalLoss(config.pad_id),
     )
+    if worker_id == "ori-coder":
+        if eval_x is None or eval_y is None:
+            raise RuntimeError("Ori Coder continuation requires held-out coding prompts.")
+        baseline_evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+        print(
+            "Ori Coder baseline held-out evaluation: "
+            f"loss={baseline_evaluation:.6f} source={initialization_source}",
+            flush=True,
+        )
     callbacks = [
         tf.keras.callbacks.EarlyStopping(
             monitor="val_loss", patience=2, restore_best_weights=True
@@ -453,10 +527,35 @@ def train_worker(
         validation_data=validation_data,
         callbacks=callbacks,
     )
+    candidate_evaluation = None
     evaluation = None
-    if eval_pairs:
-        eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length, prefix_builder)
-        evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+    if eval_x is not None and eval_y is not None:
+        candidate_evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+        evaluation = candidate_evaluation
+
+    candidate_promoted = True
+    if worker_id == "ori-coder":
+        candidate_promoted = candidate_improves_eval_loss(
+            candidate_evaluation, baseline_evaluation
+        )
+        if not candidate_promoted:
+            # Restore the exact pre-training Coder checkpoint. The Render build
+            # can complete without replacing a specialist with a regression.
+            model.set_weights(initial_weights)
+            evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+            print(
+                "Ori Coder candidate rejected; retaining the previous checkpoint. "
+                f"baseline_loss={baseline_evaluation:.6f} "
+                f"candidate_loss={candidate_evaluation:.6f}",
+                flush=True,
+            )
+        else:
+            print(
+                "Ori Coder candidate accepted: "
+                f"baseline_loss={baseline_evaluation:.6f} "
+                f"candidate_loss={candidate_evaluation:.6f}",
+                flush=True,
+            )
 
     cad_quality = None
     if worker_id == "ori-3d":
@@ -501,6 +600,11 @@ def train_worker(
         ),
         "training_batch_size": training_batch_size,
         "base_model_dir": str(base_model_dir),
+        "initialization_source": initialization_source,
+        "baseline_held_out_eval_loss": baseline_evaluation,
+        "candidate_held_out_eval_loss": candidate_evaluation,
+        "candidate_promoted": candidate_promoted,
+        "promotion_gate": "held_out_loss_must_strictly_improve" if worker_id == "ori-coder" else ("exact_reference_geometry_at_least_70_percent" if worker_id == "ori-3d" else "none"),
         "training_examples": len(pairs),
         "epochs_requested": epochs,
         "epochs_completed": len(history.history["loss"]),
@@ -515,7 +619,7 @@ def train_worker(
         ),
         "held_out_eval_examples": len(eval_pairs or []),
         "held_out_eval_loss": evaluation,
-        "evaluation_is_diagnostic_not_a_promotion_gate": worker_id != "ori-3d",
+        "evaluation_is_diagnostic_not_a_promotion_gate": worker_id not in {"ori-3d", "ori-coder"},
     }
     if cad_quality is not None:
         summary["compiler_valid_generation"] = cad_quality
