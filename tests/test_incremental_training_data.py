@@ -35,6 +35,42 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         normalized = [" ".join(row["text"].split()).casefold() for row in rows]
         self.assertEqual(len(normalized), len(set(normalized)))
 
+
+    def test_general_training_covers_multiple_subjects(self):
+        rows = read_rows("ori_small_incremental.jsonl")
+        categories = {row.get("category") for row in rows}
+        self.assertTrue({
+            "math", "science", "humanities", "geography", "language",
+            "writing", "study_skills", "reasoning", "digital_literacy",
+            "everyday_reasoning", "creative",
+        }.issubset(categories))
+
+    def test_general_evaluation_is_held_out_and_covers_subjects(self):
+        training_rows = read_rows("ori_small_incremental.jsonl")
+        evaluation_rows = read_rows("ori_eval_expanded.jsonl")
+        train_prompts = {
+            " ".join(row["text"].split(" Ori:", 1)[0].removeprefix("User:").split()).casefold()
+            for row in training_rows
+        }
+        evaluation_prompts = {
+            " ".join(row["prompt"].split()).casefold()
+            for row in evaluation_rows
+            if row.get("category")
+        }
+        self.assertTrue(evaluation_prompts)
+        self.assertTrue(train_prompts.isdisjoint(evaluation_prompts))
+        categories = {row.get("category") for row in evaluation_rows}
+        self.assertTrue({
+            "math", "science", "humanities", "geography", "language",
+            "writing", "study_skills", "reasoning", "digital_literacy",
+            "everyday_reasoning", "creative",
+        }.issubset(categories))
+
+    def test_incremental_build_fine_tunes_core_and_small(self):
+        script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
+        self.assertIn("--core-data tensorflow_core/data/ori_core_incremental.jsonl", script)
+        self.assertNotIn("--skip-core", script)
+
     def test_incremental_script_reuses_weights_and_tokenizer(self):
         script = (
             ROOT / "tensorflow_core" / "fine_tune_existing.py"
