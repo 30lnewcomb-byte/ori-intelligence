@@ -316,6 +316,7 @@ def train_core(
     base_path: Path,
     output_path: Path,
     training_data: Path,
+    evaluation_data: Path,
     *,
     epochs: int,
     batch_size: int,
@@ -326,12 +327,24 @@ def train_core(
         raise FileExistsError(f"Candidate Core output already exists: {output_path}")
 
     train_texts, train_labels, val_texts, val_labels = build_stratified_split(0.2)
-    label_to_id = {label: index for index, label in enumerate(LABELS)}
     new_texts, new_labels = load_core_examples(training_data)
+    held_out_texts, held_out_labels = load_core_examples(evaluation_data)
+
+    training_prompts = {" ".join(text.split()).casefold() for text in new_texts}
+    held_out_prompts = {" ".join(text.split()).casefold() for text in held_out_texts}
+    overlap = training_prompts.intersection(held_out_prompts)
+    if overlap:
+        raise ValueError(
+            "Ori Core incremental evaluation must be held out from training; "
+            f"found {len(overlap)} overlapping prompts."
+        )
+
     x_train = tf.constant(train_texts + new_texts)
     y_train = tf.constant(train_labels + new_labels, dtype=tf.int32)
-    x_val = tf.constant(val_texts)
-    y_val = tf.constant(val_labels, dtype=tf.int32)
+    x_val = tf.constant(val_texts + held_out_texts)
+    y_val = tf.constant(val_labels + held_out_labels, dtype=tf.int32)
+    x_incremental_eval = tf.constant(held_out_texts)
+    y_incremental_eval = tf.constant(held_out_labels, dtype=tf.int32)
 
     model = tf.keras.models.load_model(base_path, compile=False)
     model.compile(
@@ -341,6 +354,9 @@ def train_core(
     )
     baseline_loss, baseline_accuracy = model.evaluate(
         x_val, y_val, verbose=0
+    )
+    baseline_incremental_loss, baseline_incremental_accuracy = model.evaluate(
+        x_incremental_eval, y_incremental_eval, verbose=0
     )
     history = model.fit(
         x_train,
@@ -361,10 +377,16 @@ def train_core(
     candidate_loss, candidate_accuracy = model.evaluate(
         x_val, y_val, verbose=0
     )
+    candidate_incremental_loss, candidate_incremental_accuracy = model.evaluate(
+        x_incremental_eval, y_incremental_eval, verbose=0
+    )
     accepted = (
         np.isfinite(candidate_loss)
+        and np.isfinite(candidate_incremental_loss)
         and candidate_accuracy >= baseline_accuracy
+        and candidate_incremental_accuracy >= baseline_incremental_accuracy
         and candidate_loss < baseline_loss
+        and candidate_incremental_loss <= baseline_incremental_loss
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -378,11 +400,17 @@ def train_core(
         "started_from_existing_weights": True,
         "vocabulary_rebuilt": False,
         "new_examples": len(new_texts),
+        "held_out_incremental_examples": len(held_out_texts),
+        "validation_examples_including_incremental": len(val_texts) + len(held_out_texts),
         "epochs_completed": len(history.history.get("loss", [])),
         "baseline_validation_loss": float(baseline_loss),
         "candidate_validation_loss": float(candidate_loss),
         "baseline_validation_accuracy": float(baseline_accuracy),
         "candidate_validation_accuracy": float(candidate_accuracy),
+        "baseline_incremental_eval_loss": float(baseline_incremental_loss),
+        "candidate_incremental_eval_loss": float(candidate_incremental_loss),
+        "baseline_incremental_eval_accuracy": float(baseline_incremental_accuracy),
+        "candidate_incremental_eval_accuracy": float(candidate_incremental_accuracy),
         "accepted": bool(accepted),
     }
 
@@ -396,6 +424,7 @@ def main() -> None:
     parser.add_argument("--small-input-dir", required=True)
     parser.add_argument("--small-output-dir", required=True)
     parser.add_argument("--core-data", default="tensorflow_core/data/ori_core_incremental.jsonl")
+    parser.add_argument("--core-eval-data", default="tensorflow_core/data/ori_core_eval_incremental.jsonl")
     parser.add_argument("--small-data", default="tensorflow_core/data/ori_small_incremental.jsonl")
     parser.add_argument("--small-replay-data", default="tensorflow_core/data/ori_training_expanded.jsonl")
     parser.add_argument("--small-eval-data", default="tensorflow_core/data/ori_eval_expanded.jsonl")
@@ -421,6 +450,7 @@ def main() -> None:
             Path(args.core_input),
             Path(args.core_output),
             Path(args.core_data),
+            Path(args.core_eval_data),
             epochs=args.core_epochs,
             batch_size=args.batch_size,
         )

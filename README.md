@@ -164,6 +164,7 @@ The user-facing chat remains simply Ori. No worker selection UI is required.
 
 ## Model quality work
 
+- Ori Core incremental training now evaluates against both its original stratified validation split and a separate 30-prompt general-request set in `tensorflow_core/data/ori_core_eval_incremental.jsonl`; all six intent labels have five held-out examples each.
 - Ori Small improvements use the existing checkpoint, preserve its tokenizer, replay selected earlier examples, and compare a candidate against the separate held-out evaluation set. A candidate is retained only when held-out loss improves.
 - The incremental Ori Small dataset now includes additional reliability, uncertainty, file-handling, and CAD-validation examples. Its held-out set includes separate checks for those behaviors.
 - Ori 3D training now uses a larger generated set of varied parametric examples: dimensioned solids, mounting plates, washers, tubes, brackets, trays, transforms, and triangular meshes.

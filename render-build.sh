@@ -149,6 +149,7 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --small-input-dir "${LM_DIR}" \
       --small-output-dir "${CANDIDATE_ROOT}/artifacts/ori-small" \
       --core-data tensorflow_core/data/ori_core_incremental.jsonl \
+      --core-eval-data tensorflow_core/data/ori_core_eval_incremental.jsonl \
       --small-data tensorflow_core/data/ori_small_incremental.jsonl \
       --small-replay-data tensorflow_core/data/ori_training_expanded.jsonl \
       --small-eval-data tensorflow_core/data/ori_eval_expanded.jsonl \
