@@ -20,7 +20,7 @@ class SpecialistCadDataTests(unittest.TestCase):
     def test_training_data_is_large_and_prompt_varied(self):
         examples = cad_examples()
         prompts = [prompt for prompt, _ in examples]
-        self.assertGreaterEqual(len(examples), 100)
+        self.assertGreaterEqual(len(examples), 350)
         self.assertEqual(len(prompts), len(set(prompts)))
 
     def test_every_training_target_uses_the_validated_cad_language(self):
@@ -127,12 +127,21 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("repetition_penalty=1.0", decoder)
 
     def test_held_out_examples_are_separate_and_validate(self):
-        training_prompts = {prompt for prompt, _ in cad_examples()}
+        training = cad_examples()
+        training_prompts = {prompt for prompt, _ in training}
+        training_targets = {
+            json.dumps(json.loads(target), sort_keys=True, separators=(",", ":"))
+            for _, target in training
+        }
         evaluation = cad_eval_examples()
         self.assertGreaterEqual(len(evaluation), 8)
         for prompt, target in evaluation:
             with self.subTest(prompt=prompt):
                 self.assertNotIn(prompt, training_prompts)
+                normalized_target = json.dumps(
+                    json.loads(target), sort_keys=True, separators=(",", ":")
+                )
+                self.assertNotIn(normalized_target, training_targets)
                 plan = json.loads(target)
                 validate_cad_plan(plan)
                 validate_cad_solid_plan(plan)
