@@ -20,6 +20,9 @@ import sentencepiece as spm
 import tensorflow as tf
 
 
+MAX_GENERATION_TOKENS = 512
+
+
 @dataclass(frozen=True)
 class OriLMConfig:
     vocab_size: int = 512
@@ -170,8 +173,8 @@ class OriLanguageModel(tf.keras.Model):
         """
         if not prompt.strip():
             raise ValueError("Generation prompt is empty.")
-        if max_new_tokens < 1 or max_new_tokens > 256:
-            raise ValueError("max_new_tokens must be between 1 and 256.")
+        if max_new_tokens < 1 or max_new_tokens > MAX_GENERATION_TOKENS:
+            raise ValueError(f"max_new_tokens must be between 1 and {MAX_GENERATION_TOKENS}.")
         if temperature < 0 or temperature > 2:
             raise ValueError("temperature must be between 0 and 2.")
         if repetition_penalty < 1.0 or repetition_penalty > 2.0:
