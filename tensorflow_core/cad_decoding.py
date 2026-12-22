@@ -33,15 +33,17 @@ def generate_cad_candidates(
     max_new_tokens: int = 448,
     expected_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate candidates until all requested validation criteria are met.
+    """Return the first solid runtime would use and optional reference diagnostics.
 
-    Runtime inference requires a schema-valid closed solid. Held-out evaluation
-    can also provide an expected_plan, in which case a merely valid but
-    geometrically different solid is rejected and the bounded retry continues.
+    Runtime inference returns the first schema-valid closed solid. When an
+    expected_plan is supplied, evaluation keeps exploring the bounded retry
+    schedule to report whether a later candidate could match the reference,
+    but it never substitutes that later candidate for runtime-selected output.
     """
     worker_prompt = cad_task_prefix(prompt)
     attempts: list[dict[str, Any]] = []
-    selected: dict[str, Any] | None = None
+    runtime_selected: dict[str, Any] | None = None
+    reference_selected: dict[str, Any] | None = None
     last: dict[str, Any] | None = None
     previous_error: str | None = None
 
@@ -104,12 +106,19 @@ def generate_cad_candidates(
         })
         last = record
         previous_error = error or "The candidate was not a closed, non-zero-volume solid."
-        acceptable = solid_valid and (expected_plan is None or reference_match is True)
-        if acceptable:
-            selected = record
+
+        # This is the actual production behavior: the runtime returns the first
+        # schema-valid, closed solid, even when no hidden reference is available.
+        if solid_valid and runtime_selected is None:
+            runtime_selected = record
+
+        if solid_valid and expected_plan is None:
+            break
+        if solid_valid and reference_match is True:
+            reference_selected = record
             break
 
-    result = selected or last or {
+    result = runtime_selected or last or {
         "attempt": 0,
         "finish_reason": "not_started",
         "generated": "",
@@ -125,6 +134,8 @@ def generate_cad_candidates(
         "schema_valid": result["schema_valid"],
         "solid_valid": result["solid_valid"],
         "matches_reference_geometry": result.get("matches_reference_geometry"),
-        "selected_attempt": result["attempt"] if selected else None,
+        "selected_attempt": runtime_selected["attempt"] if runtime_selected else None,
+        "reference_match_found": reference_selected is not None,
+        "reference_match_attempt": reference_selected["attempt"] if reference_selected else None,
         "attempts": attempts,
     }
