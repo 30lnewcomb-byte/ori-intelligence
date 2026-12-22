@@ -188,3 +188,8 @@ Then call `POST /v1/voice/speak` with a JSON body containing `text`. An
 optional `reference_text` can override the configured transcript. The route
 returns `audio/wav`. See [the voice integration guide](docs/voice-integration.md)
 for the separate-service setup and privacy requirements.
+
+
+## Specialist fine-tuning
+
+Ori Coder and Ori 3D specialists start from the cached, pretrained Ori Small checkpoint. They reuse its tokenizer, model configuration, and learned weights before task-specific training; a specialist is not trained from random initialization. Ori 3D is only cached and loaded when held-out prompts produce exact, compiler-valid reference geometry for at least 70% of tests. A failed quality gate leaves the worker unavailable and preserves the previously cached base artifacts.

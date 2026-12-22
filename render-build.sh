@@ -234,12 +234,7 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
     echo "Specialist bootstrap revision ${SPECIALIST_REVISION} was already processed; skipping training."
   else
     echo "Explicitly authorized one-time specialist bootstrap..."
-    if python tensorflow_core/train_specialists.py \
-      --tokenizer "${LM_DIR}/ori_tokenizer.model" \
-      --output-root artifacts \
-      --worker "${ORI_SPECIALIST_WORKER:-coder}" \
-      --code-epochs "${ORI_CODER_EPOCHS:-10}" \
-      --cad-epochs "${ORI_3D_EPOCHS:-10}"; then
+    if python tensorflow_core/train_specialists.py --base-model-dir "${LM_DIR}" --output-root artifacts --worker "${ORI_SPECIALIST_WORKER:-coder}" --code-epochs "${ORI_CODER_EPOCHS:-10}" --cad-epochs "${ORI_3D_EPOCHS:-10}"; then
       cache_specialist_models
 
       mkdir -p "$(dirname "${SPECIALIST_MARKER}")"

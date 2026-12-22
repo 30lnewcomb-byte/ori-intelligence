@@ -33,6 +33,21 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
         self.assertIn("No worker weights were promoted", trainer)
 
+    def test_specialists_start_from_pretrained_ori_small_checkpoint(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        build_script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
+
+        self.assertIn('--base-model-dir "${LM_DIR}"', build_script)
+        self.assertIn('parser.add_argument("--base-model-dir"', trainer)
+        self.assertIn("model.load_weights(weights_path)", trainer)
+        self.assertIn("initialized_from_pretrained_ori_small", trainer)
+        self.assertNotIn('parser.add_argument("--tokenizer"', trainer)
+
+    def test_3d_evaluation_emits_per_prompt_progress(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn("Ori 3D generation evaluation", trainer)
+        self.assertIn("flush=True", trainer)
+
     def test_held_out_examples_are_separate_and_validate(self):
         training_prompts = {prompt for prompt, _ in cad_examples()}
         evaluation = cad_eval_examples()
