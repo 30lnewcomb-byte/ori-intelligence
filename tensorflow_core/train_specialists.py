@@ -21,13 +21,21 @@ try:
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
-    from candidate_acceptance import candidate_improves_eval_loss
+    from candidate_acceptance import (
+        candidate_improves_eval_loss,
+        example_overlaps,
+        finite_metric_or_none,
+    )
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from tensorflow_core.cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
-    from tensorflow_core.candidate_acceptance import candidate_improves_eval_loss
+    from tensorflow_core.candidate_acceptance import (
+        candidate_improves_eval_loss,
+        example_overlaps,
+        finite_metric_or_none,
+    )
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -130,11 +138,11 @@ def coding_eval_examples() -> list[tuple[str, str]]:
         ("Write CSS that visually hides content but keeps it accessible to screen readers.", '.visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}'),
         ("Write a Python function that merges two dictionaries with the second taking precedence.", 'def merge_settings(defaults, overrides):\n    return {**defaults, **overrides}'),
         ("Write a Python unit test that checks a function raises ValueError for invalid input.", 'import pytest\n\ndef test_rejects_invalid_input():\n    with pytest.raises(ValueError):\n        parse_count("not-a-number")'),
-        ("Write a SQL query to count orders per customer, including only customers with orders.", 'SELECT customer_id, COUNT(*) AS order_count\nFROM orders\nGROUP BY customer_id\nORDER BY order_count DESC;'),
+        ("Write a SQL query that returns the average order total per customer, sorted from highest to lowest.", 'SELECT customer_id, AVG(total_amount) AS average_order_total\nFROM orders\nGROUP BY customer_id\nORDER BY average_order_total DESC;'),
         ("Write a JavaScript function that safely reads a nested property with a fallback.", 'function getCity(user) {\n  return user?.address?.city ?? "Unknown";\n}'),
         ("Write a Python function that streams a large text file line by line.", 'def nonempty_lines(path):\n    with open(path, "r", encoding="utf-8") as file:\n        for line in file:\n            if line.strip():\n                yield line.rstrip("\\n")'),
         ("Write a TypeScript generic type for a paginated list.", 'type Page<T> = { items: T[]; total: number; nextCursor?: string };'),
-        ("Write JavaScript that runs two promises concurrently and returns both results.", 'async function loadBoth(first, second) {\n  return Promise.all([first(), second()]);\n}'),
+        ("Write JavaScript that runs two async operations concurrently and returns only successful results.", 'async function collectSuccessful(first, second) {\n  const results = await Promise.allSettled([first(), second()]);\n  return results.filter(result => result.status === "fulfilled").map(result => result.value);\n}'),
         ("Write SQL that returns customers even when they have no orders.", 'SELECT customers.id, orders.id AS order_id\nFROM customers\nLEFT JOIN orders ON orders.customer_id = customers.id;'),
         ("Write CSS that adds a visible focus style for keyboard users.", ':focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }'),
         ("Write a Python function that checks a value is a non-empty list.", 'def is_nonempty_list(value):\n    return isinstance(value, list) and len(value) > 0'),
@@ -448,6 +456,19 @@ def train_worker(
         encoding="utf-8",
     )
 
+    if worker_id == "ori-coder" and eval_pairs:
+        overlaps = example_overlaps(pairs, eval_pairs)
+        if overlaps["prompts"] or overlaps["targets"]:
+            raise RuntimeError(
+                "Ori Coder evaluation data overlaps training data: "
+                f"{len(overlaps['prompts'])} prompts, {len(overlaps['targets'])} targets."
+            )
+        print(
+            f"Ori Coder data audit passed: {len(pairs)} train examples, "
+            f"{len(eval_pairs)} held-out prompts, no exact prompt/target overlap.",
+            flush=True,
+        )
+
     prefix_builder = cad_task_prefix if worker_id == "ori-3d" else None
     x, y = make_arrays(pairs, tokenizer, config.context_length, prefix_builder)
     validation_data = None
@@ -601,24 +622,24 @@ def train_worker(
         "training_batch_size": training_batch_size,
         "base_model_dir": str(base_model_dir),
         "initialization_source": initialization_source,
-        "baseline_held_out_eval_loss": baseline_evaluation,
-        "candidate_held_out_eval_loss": candidate_evaluation,
+        "baseline_held_out_eval_loss": finite_metric_or_none(baseline_evaluation),
+        "candidate_held_out_eval_loss": finite_metric_or_none(candidate_evaluation),
         "candidate_promoted": candidate_promoted,
         "promotion_gate": "held_out_loss_must_strictly_improve" if worker_id == "ori-coder" else ("exact_reference_geometry_at_least_70_percent" if worker_id == "ori-3d" else "none"),
         "training_examples": len(pairs),
         "epochs_requested": epochs,
         "epochs_completed": len(history.history["loss"]),
-        "final_training_loss": float(history.history["loss"][-1]),
+        "final_training_loss": finite_metric_or_none(history.history["loss"][-1]),
         "validation_split_strategy": "grouped_by_exact_target",
         "unique_target_groups": len(target_groups),
         "validation_target_groups": validation_group_count,
         "complete_targets_required": True,
         "final_validation_loss": (
-            float(history.history["val_loss"][-1])
+            finite_metric_or_none(history.history["val_loss"][-1])
             if "val_loss" in history.history else None
         ),
         "held_out_eval_examples": len(eval_pairs or []),
-        "held_out_eval_loss": evaluation,
+        "held_out_eval_loss": finite_metric_or_none(evaluation),
         "evaluation_is_diagnostic_not_a_promotion_gate": worker_id not in {"ori-3d", "ori-coder"},
     }
     if cad_quality is not None:
