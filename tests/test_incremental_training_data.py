@@ -124,11 +124,14 @@ class IncrementalTrainingDataTests(unittest.TestCase):
             "everyday_reasoning", "creative",
         }.issubset(categories))
 
-    def test_small_training_preserves_complete_response_targets(self):
+    def test_small_training_chunks_long_responses_without_truncation(self):
         script = (ROOT / "tensorflow_core" / "fine_tune_existing.py").read_text(encoding="utf-8")
-        self.assertIn("Keep every supervised response complete", script)
-        self.assertIn("len(response_ids) > context - 1", script)
-        self.assertIn("ids = prefix_ids + response_ids", script)
+        self.assertIn("from text_chunks import make_response_chunks", script)
+        self.assertIn("for x, y in make_response_chunks(", script)
+        self.assertIn("prefix_ids, response_ids, context, pad", script)
+        helper = (ROOT / "tensorflow_core" / "text_chunks.py").read_text(encoding="utf-8")
+        self.assertIn("without dropping tokens", helper)
+        self.assertIn("conditioning + target", helper)
 
     def test_small_training_balances_replay_and_deduplicates_new_examples(self):
         script = (ROOT / "tensorflow_core" / "fine_tune_existing.py").read_text(encoding="utf-8")
