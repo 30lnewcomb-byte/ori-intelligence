@@ -32,15 +32,19 @@ class SpecialistCadDataTests(unittest.TestCase):
 
     def test_3d_training_evaluation_and_runtime_share_json_instruction(self):
         expected = cad_task_prefix("Create a 20 mm cube.")
-        self.assertTrue(expected.startswith("Instruction: "))
-        self.assertIn('{"operations":[...]}', CAD_SYSTEM_PROMPT)
-        self.assertTrue(expected.endswith("Task: Create a 20 mm cube.\nResult:"))
+        self.assertTrue(expected.startswith("Task: Create a 20 mm cube."))
+        self.assertIn('"operations"', expected)
+        self.assertIn('"size":[x,y,z]', expected)
+        self.assertIn("preserve all numeric dimensions", expected)
+        self.assertTrue(expected.endswith("Result:"))
 
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
+        decoder = (ROOT / "tensorflow_core" / "cad_decoding.py").read_text(encoding="utf-8")
         self.assertIn("prefix_builder = cad_task_prefix if worker_id == \"ori-3d\" else None", trainer)
-        self.assertIn("cad_task_prefix(prompt)", trainer)
-        self.assertIn("cad_task_prefix(prompt)", workers)
+        self.assertIn("generate_cad_candidates(", trainer)
+        self.assertIn("generate_cad_candidates(", workers)
+        self.assertIn("cad_task_prefix(prompt)", decoder)
         self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
@@ -61,6 +65,18 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("expand_worker_context", trainer)
         self.assertIn("initialized_from_pretrained_ori_small", trainer)
         self.assertNotIn('parser.add_argument("--tokenizer"', trainer)
+
+    def test_training_and_runtime_use_the_same_limited_cad_retry_schedule(self):
+        decoder = (ROOT / "tensorflow_core" / "cad_decoding.py").read_text(encoding="utf-8")
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
+
+        self.assertIn("(0.0, 1)", decoder)
+        self.assertIn("(0.15, 8)", decoder)
+        self.assertIn("(0.30, 12)", decoder)
+        self.assertIn("generate_cad_candidates(", trainer)
+        self.assertIn("generate_cad_candidates(", workers)
+        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
 
     def test_3d_evaluation_emits_per_prompt_progress(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -103,12 +119,12 @@ class SpecialistCadDataTests(unittest.TestCase):
     def test_cad_generation_does_not_penalize_required_repeated_json_tokens(self):
         model = (ROOT / "tensorflow_core" / "ori_model.py").read_text(encoding="utf-8")
         workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
-        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        decoder = (ROOT / "tensorflow_core" / "cad_decoding.py").read_text(encoding="utf-8")
 
         self.assertIn("repetition_penalty: float = 1.08", model)
         self.assertIn("if repetition_penalty > 1.0 and recent_ids", model)
-        self.assertIn('1.0 if worker.spec.worker_id == "ori-3d" else 1.08', workers)
-        self.assertIn("repetition_penalty=1.0", trainer)
+        self.assertIn("generate_cad_candidates(", workers)
+        self.assertIn("repetition_penalty=1.0", decoder)
 
     def test_held_out_examples_are_separate_and_validate(self):
         training_prompts = {prompt for prompt, _ in cad_examples()}
