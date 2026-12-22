@@ -155,7 +155,6 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
       --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
-      --skip-core \
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json"
 
     if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
