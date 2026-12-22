@@ -86,8 +86,16 @@ def normalize_detector_outputs(output: Any) -> dict[str, Any]:
     )
 
 
-def load_vision_bundle(root: str | Path) -> dict[str, Any] | None:
-    """Load locally prepared weights; user inference never downloads models."""
+def load_vision_bundle(
+    root: str | Path,
+    *,
+    load_detector: bool = True,
+) -> dict[str, Any] | None:
+    """Load local vision weights, optionally omitting the larger object detector.
+
+    Keeping detector loading optional lets small-memory runtimes provide image
+    classification without loading the additional EfficientDet SavedModel.
+    """
     directory = Path(root)
     weights_path = directory / VISION_MODEL_FILE
     labels_path = directory / VISION_LABELS_FILE
@@ -123,7 +131,9 @@ def load_vision_bundle(root: str | Path) -> dict[str, Any] | None:
     detector = None
     detector_error = None
     detector_path = directory / DETECTOR_DIRECTORY
-    if (detector_path / "saved_model.pb").is_file():
+    if not load_detector:
+        detector_error = "disabled-by-config"
+    elif (detector_path / "saved_model.pb").is_file():
         try:
             loaded_detector = tf.saved_model.load(str(detector_path))
             # TF Hub's EfficientDet module is callable. Keep the serving
