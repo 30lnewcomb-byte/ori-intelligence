@@ -45,3 +45,7 @@ That lets Ori add larger TensorFlow models later without changing the Vercel fro
 The runtime API requires a server-side bearer credential. Keep the runtime private where the hosting platform supports private networking. Never put the runtime credential in client-side code, localStorage, query parameters, or browser-visible responses.
 
 Hugging Face is not part of this production intelligence path. Ori calls its own TensorFlow runtime.
+
+## Ori 3D structured output
+
+Ori 3D uses one shared JSON-only instruction across fine-tuning, held-out generation evaluation, and runtime inference. Runtime output is allowed up to 220 tokens by default (rather than the general worker's 160-token budget), matching the CAD evaluator's generation allowance. The existing exact-plan, compiler-valid solid gate is unchanged; failed candidates remain unavailable.
