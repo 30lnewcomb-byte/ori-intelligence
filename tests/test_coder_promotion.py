@@ -23,6 +23,10 @@ class CoderPromotionGateTests(unittest.TestCase):
         self.assertIn("Ori Coder candidate rejected; retaining the previous checkpoint.", trainer)
         self.assertIn('"candidate_promoted": candidate_promoted', trainer)
         self.assertIn('"held_out_loss_must_strictly_improve"', trainer)
+        self.assertIn("overlaps = example_overlaps(pairs, eval_pairs)", trainer)
+        self.assertIn("if overlaps[\"prompts\"] or overlaps[\"targets\"]:", trainer)
+        self.assertIn("finite_metric_or_none(candidate_evaluation)", trainer)
+        self.assertIn("finite_metric_or_none(baseline_evaluation)", trainer)
 
 
 if __name__ == "__main__":
