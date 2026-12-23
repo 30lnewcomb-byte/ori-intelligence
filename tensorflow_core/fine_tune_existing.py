@@ -23,6 +23,11 @@ from model import LABELS
 from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
 
+try:
+    from text_chunks import make_response_chunks
+except ModuleNotFoundError:
+    from tensorflow_core.text_chunks import make_response_chunks
+
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
     def __init__(self, pad_id: int):
@@ -117,23 +122,14 @@ def make_lm_arrays(
 
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         response_ids = tokenizer.encode(response, add_bos=False, add_eos=True)
-        if len(prefix_ids) >= context:
-            prefix_ids = prefix_ids[-(context - 2):]
-        ids = (prefix_ids + response_ids)[: context + 1]
-        if len(ids) < 3 or len(ids) <= len(prefix_ids):
-            continue
 
-        x = ids[:-1]
-        y = ids[1:]
-        response_start = len(prefix_ids)
-        for index in range(len(y)):
-            if index + 1 < response_start:
-                y[index] = pad
-
-        x += [pad] * (context - len(x))
-        y += [pad] * (context - len(y))
-        inputs.append(x[:context])
-        targets.append(y[:context])
+        # Long answers become overlapping-context training windows rather than
+        # being cut off or causing the entire fine-tune to abort.
+        for x, y in make_response_chunks(
+            prefix_ids, response_ids, context, pad
+        ):
+            inputs.append(x)
+            targets.append(y)
 
     if not inputs:
         raise ValueError("No usable token sequences were created.")
@@ -243,7 +239,16 @@ def train_small(
     context = min(128, config.context_length)
     new_texts = load_small_texts(training_data)
     old_texts = load_small_texts(replay_data)
-    replay_count = min(len(old_texts), max(24, min(64, len(new_texts) * 2)))
+
+    # Remove examples already present in the new set before sampling replay.
+    # The previous 64-example cap let 238 new examples dominate the update and
+    # gave repeated chat turns extra weight.
+    new_keys = {" ".join(text.split()).casefold() for text in new_texts}
+    old_texts = [
+        text for text in old_texts
+        if " ".join(text.split()).casefold() not in new_keys
+    ]
+    replay_count = min(len(old_texts), max(64, min(192, len(new_texts))))
     replay = random.Random(seed).sample(old_texts, replay_count)
     train_x, train_y = make_lm_arrays(
         new_texts + replay, tokenizer, context
@@ -263,7 +268,9 @@ def train_small(
     baseline_generation = generation_quality(model, tokenizer, eval_rows)
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=1e-5,
+            # A smaller step plus a balanced replay set reduces catastrophic
+            # forgetting when continuing a compact language model.
+            learning_rate=5e-6,
             weight_decay=1e-5,
             clipnorm=0.5,
         ),
