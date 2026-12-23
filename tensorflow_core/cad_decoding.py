@@ -46,11 +46,24 @@ def generate_cad_candidates(
     for attempt_index, (temperature, top_k) in enumerate(CAD_DECODE_SCHEDULE, start=1):
         attempt_prompt = worker_prompt
         if previous_error is not None:
-            attempt_prompt += (
-                "\nCorrection: The previous candidate was rejected: "
+            correction = (
+                "Correction: The previous candidate was rejected: "
                 f"{previous_error}. Generate a fresh complete JSON object. "
                 "Use exact field names, commas, colons, and three-number vectors; "
                 "preserve every requested dimension and produce a closed solid."
+            )
+            # Keep the response boundary at the very end of the prompt. Adding
+            # correction text after "Result:" teaches/asks the model to continue
+            # the output with an instruction instead of the expected JSON plan.
+            result_marker = "\nResult:"
+            result_index = worker_prompt.rfind(result_marker)
+            if result_index < 0:
+                raise ValueError("CAD task prompt is missing its Result boundary.")
+            attempt_prompt = (
+                worker_prompt[:result_index]
+                + "\n"
+                + correction
+                + worker_prompt[result_index:]
             )
         generated, finish_reason = model.generate(
             tokenizer,
