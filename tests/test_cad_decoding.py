@@ -45,6 +45,38 @@ class CadDecodingTests(unittest.TestCase):
         self.assertTrue(retry_prompt.rstrip().endswith("Result:"))
         self.assertEqual(result["plan"]["operations"][0]["size"], [10, 12, 14])
 
+    def test_reports_later_reference_match_but_keeps_runtime_first_valid_solid(self):
+        wrong_plan = {
+            "operations": [
+                {"kind": "cube", "size": [9, 12, 14], "center": True}
+            ]
+        }
+        wrong = json.dumps(wrong_plan, separators=(",", ":"))
+        expected = json.loads(VALID_CUBE)
+        model = SequenceModel([wrong, VALID_CUBE])
+
+        result = generate_cad_candidates(
+            model,
+            object(),
+            "Create a 10 by 12 by 14 mm cube.",
+            expected_plan=expected,
+        )
+
+        # The production worker would stop at attempt one, so the evaluator's
+        # promotion score must remain tied to that candidate.
+        self.assertTrue(result["solid_valid"])
+        self.assertFalse(result["matches_reference_geometry"])
+        self.assertEqual(result["selected_attempt"], 1)
+        self.assertEqual(result["plan"], wrong_plan)
+        # A later exact match is reported as diagnostic only.
+        self.assertTrue(result["reference_match_found"])
+        self.assertEqual(result["reference_match_attempt"], 2)
+        self.assertTrue(result["attempts"][0]["solid_valid"])
+        self.assertFalse(result["attempts"][0]["matches_reference_geometry"])
+        self.assertTrue(result["attempts"][1]["matches_reference_geometry"])
+        self.assertIn("does not match the exact reference geometry", model.calls[1]["prompt"])
+
+
     def test_stops_after_first_valid_solid(self):
         model = SequenceModel([VALID_CUBE, "not JSON", "not JSON"])
         result = generate_cad_candidates(model, object(), "Create a cube.")

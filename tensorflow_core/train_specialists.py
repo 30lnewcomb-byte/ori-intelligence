@@ -153,16 +153,18 @@ def evaluate_cad_generation(
             f"Ori 3D generation evaluation {index}/{len(eval_pairs)}...",
             flush=True,
         )
+        expected_plan = json.loads(expected_json)
         candidate = generate_cad_candidates(
             model,
             tokenizer,
             prompt,
             max_new_tokens=448,
+            expected_plan=expected_plan,
         )
         plan = candidate["plan"]
-        expected_plan = json.loads(expected_json)
         geometry_match = bool(
             candidate["solid_valid"]
+            and candidate["matches_reference_geometry"] is True
             and isinstance(plan, dict)
             and plan == expected_plan
         )
@@ -175,7 +177,13 @@ def evaluate_cad_generation(
             ]
             error = failed_attempts[-1] if failed_attempts else "No valid solid was generated."
         elif not geometry_match:
-            error = "Generated plan does not match the requested reference geometry."
+            if candidate["reference_match_found"]:
+                error = (
+                    "The first valid runtime candidate did not match the reference. "
+                    "A later retry matched, but production would return the first solid."
+                )
+            else:
+                error = "Generated plan does not match the requested reference geometry."
 
         details.append({
             "prompt": prompt,
@@ -183,6 +191,9 @@ def evaluate_cad_generation(
             "compiled": candidate["schema_valid"],
             "closed_nonzero_volume_solid": candidate["solid_valid"],
             "matches_reference_geometry": geometry_match,
+            "runtime_selected_attempt": candidate["selected_attempt"],
+            "retry_reference_match_found": candidate["reference_match_found"],
+            "retry_reference_match_attempt": candidate["reference_match_attempt"],
             "error": error,
             "finish_reason": candidate["finish_reason"],
             "selected_attempt": candidate["selected_attempt"],
