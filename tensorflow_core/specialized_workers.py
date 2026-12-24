@@ -77,9 +77,9 @@ def generate_worker(
         )
         if result["solid_valid"] and isinstance(result["plan"], dict):
             return json.dumps(result["plan"], separators=(",", ":"))
-        return str(result["text"]).split("Task:", 1)[0].strip()
+        return str(result["text"]).split("User:", 1)[0].strip()
 
-    worker_prompt = f"Task: {prompt.strip()}\nResult:"
+    worker_prompt = f"User: {prompt.strip()} Ori:"
     text, _ = worker.model.generate(
         worker.tokenizer,
         worker_prompt,
@@ -88,4 +88,4 @@ def generate_worker(
         top_k=top_k,
         repetition_penalty=1.08,
     )
-    return text.split("Task:", 1)[0].strip()
+    return text.split("User:", 1)[0].strip()
