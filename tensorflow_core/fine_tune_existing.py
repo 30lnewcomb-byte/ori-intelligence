@@ -23,6 +23,11 @@ from model import LABELS
 from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
 
+try:
+    from training_data_utils import filter_small_prompt_sets
+except ImportError:
+    from tensorflow_core.training_data_utils import filter_small_prompt_sets
+
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
     def __init__(self, pad_id: int):
@@ -241,15 +246,26 @@ def train_small(
     model.load_weights(required[2])
 
     context = min(128, config.context_length)
-    new_texts = load_small_texts(training_data)
-    old_texts = load_small_texts(replay_data)
+    eval_rows = read_jsonl(evaluation_data)
+    raw_new_texts = load_small_texts(training_data)
+    raw_old_texts = load_small_texts(replay_data)
+    new_texts, old_texts, filtering_stats = filter_small_prompt_sets(
+        raw_new_texts,
+        raw_old_texts,
+        eval_rows,
+    )
+    if not new_texts:
+        raise ValueError(
+            "No Ori Small training examples remain after removing held-out "
+            "evaluation prompts and duplicate prompt targets."
+        )
+
     replay_count = min(len(old_texts), max(24, min(64, len(new_texts) * 2)))
     replay = random.Random(seed).sample(old_texts, replay_count)
     train_x, train_y = make_lm_arrays(
         new_texts + replay, tokenizer, context
     )
 
-    eval_rows = read_jsonl(evaluation_data)
     eval_texts: list[str] = []
     for row in eval_rows:
         prompt = row.get("prompt")
@@ -298,8 +314,11 @@ def train_small(
         "model": "ori-small",
         "started_from_existing_weights": True,
         "tokenizer_rebuilt": False,
+        "new_examples_before_leakage_filter": len(raw_new_texts),
         "new_examples": len(new_texts),
+        "replay_examples_before_leakage_filter": len(raw_old_texts),
         "replay_examples": replay_count,
+        "training_data_filter": filtering_stats,
         "training_sequences": int(len(train_x)),
         "sequence_length": context,
         "epochs_completed": len(history.history.get("loss", [])),
