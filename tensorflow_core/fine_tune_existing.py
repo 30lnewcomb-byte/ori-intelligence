@@ -33,6 +33,7 @@ except ImportError:
     from tensorflow_core.training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
+        balanced_replay_count,
     )
 
 
