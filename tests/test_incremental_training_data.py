@@ -112,7 +112,30 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
         self.assertIn("ORI_FINE_TUNE_SMALL_ONLY", script)
         self.assertIn("FINE_TUNE_EXTRA_ARGS+=(--skip-core)", script)
-        self.assertIn("--small-data tensorflow_core/data/ori_small_incremental.jsonl", script)
+        self.assertIn('SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"', script)
+        self.assertIn("cat tensorflow_core/data/ori_small_incremental.jsonl", script)
+        self.assertIn("ori_small_curated_v2.jsonl", script)
+        self.assertIn("hand-curated supervised examples", script)
+        self.assertNotIn("teacher_distilled", script)
+        self.assertIn('--small-data "${SMALL_TRAINING_DATA}"', script)
+
+
+    def test_curated_small_examples_are_valid_and_held_out(self):
+        rows = read_rows("ori_small_curated_v2.jsonl")
+        evaluation_rows = read_rows("ori_eval_expanded.jsonl")
+        self.assertGreaterEqual(len(rows), 40)
+        self.assertTrue(all(" Ori:" in row["text"] for row in rows))
+        self.assertTrue(all(len(row["text"].split(" Ori:", 1)[1].split()) >= 4 for row in rows))
+        training_prompts = {
+            " ".join(row["text"].split(" Ori:", 1)[0].removeprefix("User:").split()).casefold()
+            for row in rows
+        }
+        evaluation_prompts = {
+            " ".join(row["prompt"].split()).casefold()
+            for row in evaluation_rows
+        }
+        self.assertEqual(len(training_prompts), len(rows))
+        self.assertTrue(training_prompts.isdisjoint(evaluation_prompts))
 
     def test_incremental_script_reuses_weights_and_tokenizer(self):
         script = (
