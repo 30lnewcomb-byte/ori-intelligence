@@ -12,16 +12,11 @@ from pathlib import Path
 from threading import Lock, Thread
 from typing import Any
 
-import tensorflow as tf
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from tensorflow_core.model import LABELS, OriCoreModel
-from tensorflow_core.cad_compiler import validate_cad_solid_plan
-from tensorflow_core.cad_plan_validation import validate_cad_plan
-from tensorflow_core.chat_protocol import build_chat_prompt, extract_json_object, is_vm_tool_request, normalize_tool_call, response_looks_usable
-from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
+# These two modules are standard-library-only and do not import TensorFlow.
 from tensorflow_core.profiling import model_profile_snapshot, record_model_profile
 from tensorflow_core.voice_client import (
     VoiceServiceError,
@@ -29,17 +24,36 @@ from tensorflow_core.voice_client import (
     request_voice_audio,
     voice_service_configured,
 )
-from tensorflow_core.specialized_workers import (
-    WORKERS,
-    LoadedWorker,
-    generate_worker,
-    load_worker,
-)
-from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
 
 
 APP_VERSION = "0.2.0"
 PROFILE_STARTED_AT = time.monotonic()
+
+# Keep the FastAPI module import lightweight so Uvicorn can bind $PORT before
+# TensorFlow and the model-specific modules are imported on a worker thread.
+tf: Any | None = None
+LABELS = ("conversation", "question", "coding", "planning", "troubleshooting", "creative")
+OriCoreModel: Any = None
+OriLMConfig: Any = None
+OriLanguageModel: Any = None
+OriTokenizer: Any = None
+LoadedWorker: Any = None
+WORKERS: dict[str, Any] = {}
+generate_worker: Any = None
+load_worker: Any = None
+validate_cad_solid_plan: Any = None
+validate_cad_plan: Any = None
+build_chat_prompt: Any = None
+extract_json_object: Any = None
+is_vm_tool_request: Any = None
+normalize_tool_call: Any = None
+response_looks_usable: Any = None
+classify_image_bytes: Any = None
+load_vision_bundle: Any = None
+_MODEL_DEPENDENCIES_READY = False
+_MODEL_LOAD_ERROR: str | None = None
+
+
 def process_profile() -> dict[str, Any]:
     try:
         import resource
@@ -168,8 +182,70 @@ _MODEL_LOAD_STARTED = False
 
 def load_models_in_background() -> None:
     global CORE_MODEL, LANGUAGE_MODEL, SPECIALIZED_WORKERS, VISION_BUNDLE
-    logger.info("Starting background TensorFlow model loading.")
+    global tf, LABELS, OriCoreModel, OriLMConfig, OriLanguageModel, OriTokenizer
+    global LoadedWorker, WORKERS, generate_worker, load_worker
+    global validate_cad_solid_plan, validate_cad_plan
+    global build_chat_prompt, extract_json_object, is_vm_tool_request
+    global normalize_tool_call, response_looks_usable
+    global classify_image_bytes, load_vision_bundle
+    global _MODEL_DEPENDENCIES_READY, _MODEL_LOAD_ERROR
 
+    logger.info("Importing TensorFlow and model modules after the HTTP server has started.")
+    try:
+        import tensorflow as tensorflow
+
+        from tensorflow_core.model import LABELS as model_labels, OriCoreModel as core_model_class
+        from tensorflow_core.cad_compiler import validate_cad_solid_plan as solid_plan_validator
+        from tensorflow_core.cad_plan_validation import validate_cad_plan as plan_validator
+        from tensorflow_core.chat_protocol import (
+            build_chat_prompt as prompt_builder,
+            extract_json_object as json_extractor,
+            is_vm_tool_request as vm_tool_detector,
+            normalize_tool_call as tool_call_normalizer,
+            response_looks_usable as usable_response_check,
+        )
+        from tensorflow_core.ori_model import (
+            OriLMConfig as language_config_class,
+            OriLanguageModel as language_model_class,
+            OriTokenizer as tokenizer_class,
+        )
+        from tensorflow_core.specialized_workers import (
+            WORKERS as worker_specs,
+            LoadedWorker as loaded_worker_class,
+            generate_worker as worker_generator,
+            load_worker as worker_loader,
+        )
+        from tensorflow_core.vision import (
+            classify_image_bytes as image_classifier,
+            load_vision_bundle as vision_loader,
+        )
+    except Exception:
+        _MODEL_LOAD_ERROR = "dependency-import-failed"
+        logger.exception("Failed to initialize Ori's TensorFlow runtime dependencies.")
+        return
+
+    tf = tensorflow
+    LABELS = model_labels
+    OriCoreModel = core_model_class
+    validate_cad_solid_plan = solid_plan_validator
+    validate_cad_plan = plan_validator
+    build_chat_prompt = prompt_builder
+    extract_json_object = json_extractor
+    is_vm_tool_request = vm_tool_detector
+    normalize_tool_call = tool_call_normalizer
+    response_looks_usable = usable_response_check
+    OriLMConfig = language_config_class
+    OriLanguageModel = language_model_class
+    OriTokenizer = tokenizer_class
+    WORKERS = worker_specs
+    LoadedWorker = loaded_worker_class
+    generate_worker = worker_generator
+    load_worker = worker_loader
+    classify_image_bytes = image_classifier
+    load_vision_bundle = vision_loader
+    _MODEL_DEPENDENCIES_READY = True
+
+    logger.info("Starting background TensorFlow model loading.")
     logger.info("Loading Ori Core classifier.")
     core = load_core_model()
     logger.info(
@@ -394,12 +470,18 @@ def root() -> dict[str, Any]:
         "health": "/health",
         "status_endpoint": "/v1/status",
         "models_endpoint": "/v1/models",
+        "runtime_dependencies_ready": _MODEL_DEPENDENCIES_READY,
     }
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "ori-intelligence"}
+def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "ori-intelligence",
+        "runtime_dependencies_ready": _MODEL_DEPENDENCIES_READY,
+        "model_loading_started": _MODEL_LOAD_STARTED,
+    }
 
 
 @app.get("/v1/metrics")
@@ -441,6 +523,8 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "object_detection_model_id": "efficientdet-lite0-coco" if VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None else None,
         "workers_loaded": sorted(SPECIALIZED_WORKERS),
         "voice_service_configured": voice_service_configured(),
+        "runtime_dependencies_ready": _MODEL_DEPENDENCIES_READY,
+        "model_load_error": _MODEL_LOAD_ERROR,
     }
 
 
@@ -583,6 +667,8 @@ def predict(payload: PredictRequest, _: None = Depends(require_api_key)) -> Pred
 
 @app.post("/v1/chat")
 def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
+    if not _MODEL_DEPENDENCIES_READY:
+        raise HTTPException(status_code=503, detail="Ori's TensorFlow runtime is still initializing.")
     if not any(message.role == "user" and message.content.strip() for message in payload.messages):
         raise HTTPException(status_code=400, detail="At least one non-empty user message is required.")
 
