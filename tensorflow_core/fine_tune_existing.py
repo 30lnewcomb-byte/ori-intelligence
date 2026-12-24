@@ -24,9 +24,15 @@ from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
 
 try:
-    from training_data_utils import filter_small_prompt_sets
+    from training_data_utils import (
+        filter_small_prompt_sets,
+        generation_quality_improved,
+    )
 except ImportError:
-    from tensorflow_core.training_data_utils import filter_small_prompt_sets
+    from tensorflow_core.training_data_utils import (
+        filter_small_prompt_sets,
+        generation_quality_improved,
+    )
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -166,7 +172,10 @@ def generation_quality(
     tokenizer: OriTokenizer,
     evaluation_rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Score deterministic held-out answers for lexical relevance and readable form."""
+    """Score held-out answers with the same sampling settings as production chat."""
+    # Reset the random stream before each baseline/candidate pass so both
+    # checkpoints receive the same reproducible sampling sequence.
+    tf.random.set_seed(43)
     scores: list[float] = []
     usable_count = 0
     details: list[dict[str, Any]] = []
@@ -178,8 +187,8 @@ def generation_quality(
             tokenizer,
             f"User: {prompt} Ori:",
             max_new_tokens=80,
-            temperature=0.0,
-            top_k=1,
+            temperature=0.2,
+            top_k=20,
         )
         output_words = re.findall(r"[a-z0-9]+", generated.casefold())
         expected_words = re.findall(r"[a-z0-9]+", expected.casefold())
@@ -296,10 +305,9 @@ def train_small(
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     candidate_generation = generation_quality(model, tokenizer, eval_rows)
 
-    generation_improved = (
-        candidate_generation["mean_word_f1"] >= baseline_generation["mean_word_f1"] + 0.01
-        and candidate_generation["mean_word_f1"] >= 0.08
-        and candidate_generation["usable_rate"] >= 0.5
+    generation_improved = generation_quality_improved(
+        baseline_generation,
+        candidate_generation,
     )
     accepted = (
         np.isfinite(candidate_loss)
@@ -326,6 +334,13 @@ def train_small(
         "candidate_eval_loss": candidate_loss,
         "baseline_generation_quality": baseline_generation,
         "candidate_generation_quality": candidate_generation,
+        "generation_evaluation": {
+            "max_new_tokens": 80,
+            "temperature": 0.2,
+            "top_k": 20,
+            "seed": 43,
+            "usable_rate_must_not_regress": True,
+        },
         "generation_quality_improved": bool(generation_improved),
         "accepted": bool(accepted),
     }

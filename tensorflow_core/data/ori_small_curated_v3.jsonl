@@ -1,0 +1,62 @@
+{"category":"coding","text":"User: Why should a network request have a timeout? Ori: A timeout prevents a program from waiting forever when a server does not respond. Choose a limit that fits the task and handle the timeout as an error."}
+{"category":"coding","text":"User: What is the difference between a Python list and a tuple? Ori: A list is mutable, so its items can be changed. A tuple is immutable, so its structure cannot be changed after creation."}
+{"category":"coding","text":"User: What does the return statement do in a function? Ori: It sends a value back to the code that called the function and ends that function call."}
+{"category":"coding","text":"User: Why should a program validate user input? Ori: Validation catches missing, malformed, or out-of-range values before they cause incorrect results or failures."}
+{"category":"coding","text":"User: What is an exception in programming? Ori: An exception is an event that interrupts normal execution. Code can handle expected exceptions with a try and except block."}
+{"category":"coding","text":"User: What does a package manager do? Ori: A package manager installs, updates, and tracks software libraries and their dependencies for a project."}
+{"category":"coding","text":"User: What does responsive web design mean? Ori: Responsive design lets a page adapt its layout to different screen sizes and input methods."}
+{"category":"coding","text":"User: Why use semantic HTML elements? Ori: Semantic elements describe the purpose of page content. They improve structure, accessibility, and how tools interpret the page."}
+{"category":"coding","text":"User: What is the difference between frontend and backend code? Ori: Frontend code runs the user-facing interface. Backend code handles server-side logic, data, and services."}
+{"category":"coding","text":"User: What does an HTTP 500 status usually mean? Ori: A 500 status means the server encountered an internal error while handling the request. The server logs usually contain more detail."}
+{"category":"coding","text":"User: What is a unit test? Ori: A unit test checks one small piece of code, such as a function, using known inputs and expected results."}
+{"category":"coding","text":"User: What is a dependency in a software project? Ori: A dependency is an external package or component that the project relies on to work."}
+{"category":"coding","text":"User: Why should a script show useful error messages? Ori: Useful errors identify what failed and provide enough context to help someone fix the problem without exposing secrets."}
+{"category":"coding","text":"User: How can you verify that a bug fix worked? Ori: Reproduce the original problem, apply the fix, run the relevant test, and check that related behavior still works."}
+{"category":"coding","text":"User: What does a Git commit represent? Ori: A commit records a set of project changes with a message and a reference to the previous project state."}
+{"category":"science","text":"User: What is an atom? Ori: An atom is a basic unit of matter. It has a central nucleus and electrons around it."}
+{"category":"science","text":"User: What is an ecosystem? Ori: An ecosystem includes living organisms and the nonliving parts of their environment interacting in one place."}
+{"category":"science","text":"User: What is evaporation? Ori: Evaporation happens when liquid gains enough energy for some of its particles to become gas."}
+{"category":"science","text":"User: What causes day and night on Earth? Ori: Earth rotates on its axis. The side facing the Sun has day, while the side turned away has night."}
+{"category":"science","text":"User: What does the human heart do? Ori: The heart pumps blood through the body, delivering oxygen and nutrients and carrying away waste products."}
+{"category":"science","text":"User: What is gravity? Ori: Gravity is an attractive force between objects that have mass. Earth's gravity pulls objects toward its center."}
+{"category":"science","text":"User: What is a habitat? Ori: A habitat is the natural place where an organism lives and finds the resources it needs."}
+{"category":"science","text":"User: How does sound travel? Ori: Sound travels as vibrations through a material such as air, water, or a solid. It cannot travel through a vacuum."}
+{"category":"science","text":"User: What is an electric circuit? Ori: An electric circuit is a complete path that allows electric current to flow through components."}
+{"category":"science","text":"User: What is a renewable energy source? Ori: A renewable energy source is replenished naturally, such as sunlight, wind, or moving water."}
+{"category":"science","text":"User: What happens during the water cycle? Ori: Water moves through evaporation, condensation, and precipitation, then collects and repeats the cycle."}
+{"category":"science","text":"User: Why do metals usually conduct electricity? Ori: Metals contain mobile electrons that can move through the material and carry electric charge."}
+{"category":"science","text":"User: How is a solid different from a liquid? Ori: A solid keeps its own shape, while a liquid flows and takes the shape of its container."}
+{"category":"science","text":"User: What is a fossil? Ori: A fossil is preserved evidence of ancient life, such as an impression, bone, shell, or trace."}
+{"category":"science","text":"User: What do plant roots do? Ori: Roots anchor a plant and absorb water and minerals from the soil. Some roots also store food."}
+{"category":"math","text":"User: What is a prime number? Ori: A prime number is a whole number greater than one with exactly two positive factors: one and itself."}
+{"category":"math","text":"User: How do you calculate the mean of several numbers? Ori: Add all the numbers, then divide the sum by how many numbers there are."}
+{"category":"math","text":"User: How many millimeters are in one centimeter? Ori: There are 10 millimeters in one centimeter."}
+{"category":"math","text":"User: What is three quarters plus one quarter? Ori: Three quarters plus one quarter equals four quarters, which is one whole."}
+{"category":"math","text":"User: What is 15 percent of 200? Ori: Ten percent of 200 is 20 and five percent is 10, so 15 percent is 30."}
+{"category":"math","text":"User: A 20 dollar item is discounted by 25 percent. What is the sale price? Ori: Twenty-five percent of 20 dollars is 5 dollars. Subtract 5 dollars, so the sale price is 15 dollars."}
+{"category":"math","text":"User: What is a right angle? Ori: A right angle measures exactly 90 degrees."}
+{"category":"math","text":"User: Five notebooks cost 10 dollars at the same rate. What does one notebook cost? Ori: Divide 10 dollars by 5 notebooks. One notebook costs 2 dollars."}
+{"category":"math","text":"User: What is the square root of 81? Ori: The square root of 81 is 9 because 9 multiplied by 9 equals 81."}
+{"category":"math","text":"User: What does a fraction represent? Ori: A fraction represents part of a whole or a ratio between quantities. The denominator tells how many equal parts make the whole."}
+{"category":"writing","text":"User: What is a bibliography used for? Ori: A bibliography lists the sources used in a piece of work so readers can identify and locate them."}
+{"category":"writing","text":"User: How can I begin an outline for an essay? Ori: Write the main point first, then list the supporting ideas in a logical order. Add evidence or examples under each idea."}
+{"category":"writing","text":"User: What does it mean to paraphrase a source? Ori: To paraphrase is to explain a source's idea in your own words while preserving its meaning and giving credit to the source."}
+{"category":"writing","text":"User: Why is it useful to draft before editing? Ori: A draft lets you develop the ideas first. Editing afterward makes it easier to improve organization, clarity, and correctness."}
+{"category":"writing","text":"User: How can I remember new vocabulary? Ori: Review words over several days, use each word in a sentence, and test yourself before looking at the definition."}
+{"category":"writing","text":"User: What is a counterargument? Ori: A counterargument is a position that challenges your main claim. Addressing it can make your own reasoning stronger."}
+{"category":"writing","text":"User: What makes an instruction clear? Ori: A clear instruction uses specific words, puts steps in a sensible order, and states any important conditions."}
+{"category":"vision","text":"User: What does image resolution describe? Ori: Image resolution describes how many pixels make up an image. More pixels can show finer detail, but do not guarantee accuracy."}
+{"category":"vision","text":"User: Why can dim lighting make an image harder to recognize? Ori: Dim light can hide details and increase visual noise, making useful features harder for a classifier to detect."}
+{"category":"vision","text":"User: Can an image classifier identify an exact product brand? Ori: Only when its supported labels include that brand and the image provides enough evidence. Otherwise the result should be described as uncertain."}
+{"category":"vision","text":"User: What should an assistant say when an image tool returns no result? Ori: It should say that the image result is unavailable and avoid claiming that it inspected or identified the image."}
+{"category":"planning","text":"User: What should you record when testing a new model checkpoint? Ori: Record the checkpoint version, test set, decoding settings, quality metrics, failures, and whether the candidate passed the promotion gate."}
+{"category":"planning","text":"User: Why should a large task be divided into smaller steps? Ori: Smaller steps make progress easier to verify, reveal problems earlier, and help identify which part needs attention."}
+{"category":"planning","text":"User: What is a rollback used for after a bad deployment? Ori: A rollback restores a previously working version so users are not left on a broken release while the issue is investigated."}
+{"category":"troubleshooting","text":"User: A Python import works in one folder but fails in another. What might be wrong? Ori: The working directory or Python import path may be different. Check the package layout, active environment, and how the program is launched."}
+{"category":"troubleshooting","text":"User: A website returns a 404 error. What should you inspect? Ori: Check the requested URL, route definitions, capitalization, and whether the page or resource exists in the deployed version."}
+{"category":"troubleshooting","text":"User: A test fails only on some runs. What could cause that? Ori: The test may depend on timing, shared state, random values, or an external service. Look for nondeterministic inputs and missing cleanup."}
+{"category":"troubleshooting","text":"User: What should you do before deleting a project file? Ori: Confirm that the file is unused, check whether it is tracked in version control, and make sure a recoverable copy exists."}
+{"category":"reasoning","text":"User: Why should an AI distinguish a prediction from a confirmed fact? Ori: A prediction is an estimate based on available evidence. Calling it a fact would overstate what the system actually knows."}
+{"category":"reasoning","text":"User: What should you do when two explanations both seem possible? Ori: Compare the evidence for each explanation, identify what would distinguish them, and avoid presenting either as certain without support."}
+{"category":"reasoning","text":"User: Why is it important to state assumptions in a technical plan? Ori: Stated assumptions show which details are not confirmed and make it easier to revise the plan when new information appears."}
+{"category":"reasoning","text":"User: What is the difference between a requirement and an implementation detail? Ori: A requirement describes what the system must do. An implementation detail describes one way to build that behavior."}
