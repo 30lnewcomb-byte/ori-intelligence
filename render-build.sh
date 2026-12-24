@@ -153,6 +153,7 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
     cat tensorflow_core/data/ori_small_incremental.jsonl > "${SMALL_TRAINING_DATA}"
     cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "${SMALL_TRAINING_DATA}"
     cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "${SMALL_TRAINING_DATA}"
+    cat tensorflow_core/data/ori_small_curated_v4.jsonl >> "${SMALL_TRAINING_DATA}"
     echo "Including hand-curated supervised examples in Ori Small training."
 
     python tensorflow_core/fine_tune_existing.py \
@@ -166,7 +167,9 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --small-replay-data tensorflow_core/data/ori_training_expanded.jsonl \
       --small-eval-data tensorflow_core/data/ori_eval_expanded.jsonl \
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
-      --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-1}" \
+      --small-epochs "${ORI_SMALL_FINE_TUNE_EPOCHS:-4}" \
+      --small-english-epochs "${ORI_SMALL_ENGLISH_FINE_TUNE_EPOCHS:-3}" \
+      --small-english-max-chars "${ORI_SMALL_ENGLISH_MAX_CHARS:-500000}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json" \
       "${FINE_TUNE_EXTRA_ARGS[@]}"

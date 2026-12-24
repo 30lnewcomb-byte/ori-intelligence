@@ -1,8 +1,8 @@
-"""Conservative continuation training from the existing Ori checkpoints.
+"""Conservative two-stage continuation training from existing Ori checkpoints.
 
-This script never builds a fresh model or tokenizer. It loads the deployed
-Core/Ori Small artifacts, trains candidates briefly, and promotes each model
-only when its own held-out evaluation improves without a regression.
+This script never builds a fresh model or tokenizer. It continues Ori Small
+language learning and Ori-specific behavior from its deployed weights, then
+promotes a candidate only when held-out quality improves without regression.
 """
 
 from __future__ import annotations
@@ -22,6 +22,11 @@ import tensorflow as tf
 from model import LABELS
 from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
 from train_core import TRAINING_DATA, build_stratified_split
+
+try:
+    from english_corpus import download_standard_ebook_corpus
+except ImportError:
+    from tensorflow_core.english_corpus import download_standard_ebook_corpus
 
 try:
     from training_data_utils import (
@@ -153,6 +158,38 @@ def make_lm_arrays(
     return np.asarray(inputs, dtype=np.int32), np.asarray(targets, dtype=np.int32)
 
 
+
+def make_document_arrays(
+    texts: list[str],
+    tokenizer: OriTokenizer,
+    context: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Pack complete document text into overlapping causal-LM windows."""
+    pad = tokenizer.vocab["<pad>"]
+    stream: list[int] = []
+    for text in texts:
+        stream.extend(tokenizer.encode(text, add_bos=False, add_eos=True))
+
+    inputs: list[list[int]] = []
+    targets: list[list[int]] = []
+    stride = max(32, context // 2)
+    for start in range(0, max(0, len(stream) - 1), stride):
+        chunk = stream[start : start + context + 1]
+        if len(chunk) < 3:
+            continue
+        x = chunk[:-1]
+        y = chunk[1:]
+        if len(x) < context:
+            x += [pad] * (context - len(x))
+            y += [pad] * (context - len(y))
+        inputs.append(x[:context])
+        targets.append(y[:context])
+
+    if not inputs:
+        raise ValueError("No usable English continuation sequences were created.")
+    return np.asarray(inputs, dtype=np.int32), np.asarray(targets, dtype=np.int32)
+
+
 def lm_eval_loss(
     model: OriLanguageModel,
     x: np.ndarray,
@@ -233,6 +270,8 @@ def train_small(
     evaluation_data: Path,
     *,
     epochs: int,
+    english_epochs: int,
+    english_max_chars: int,
     batch_size: int,
     seed: int,
 ) -> dict[str, Any]:
@@ -271,11 +310,12 @@ def train_small(
             "evaluation prompts and duplicate prompt targets."
         )
 
+    english_texts = download_standard_ebook_corpus(max_chars=english_max_chars)
+    english_x, english_y = make_document_arrays(english_texts, tokenizer, context)
+
     replay_count = balanced_replay_count(len(new_texts), len(old_texts))
     replay = random.Random(seed).sample(old_texts, replay_count)
-    train_x, train_y = make_lm_arrays(
-        new_texts + replay, tokenizer, context
-    )
+    ori_x, ori_y = make_lm_arrays(new_texts + replay, tokenizer, context)
 
     eval_texts: list[str] = []
     for row in eval_rows:
@@ -288,6 +328,44 @@ def train_small(
 
     baseline_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     baseline_generation = generation_quality(model, tokenizer, eval_rows)
+
+    english_characters = sum(map(len, english_texts))
+    print(
+        f"Stage 1/2: continuing English learning on {len(english_x)} windows "
+        f"from {len(english_texts)} clean passages ({english_characters:,} "
+        f"characters) for {english_epochs} epochs."
+    )
+    model.compile(
+        optimizer=tf.keras.optimizers.AdamW(
+            learning_rate=2e-6,
+            weight_decay=1e-5,
+            clipnorm=0.5,
+        ),
+        loss=MaskedCausalLoss(config.pad_id),
+    )
+    english_history = model.fit(
+        english_x,
+        english_y,
+        batch_size=batch_size,
+        epochs=english_epochs,
+        shuffle=True,
+        verbose=2,
+    )
+
+    # Keep equal-sized language replay in the Ori-specific stage so the extra
+    # supervised examples do not erase the broader English continuation.
+    english_replay_count = min(len(ori_x), len(english_x))
+    english_indices = random.Random(seed + 1).sample(
+        range(len(english_x)), english_replay_count
+    )
+    train_x = np.concatenate([ori_x, english_x[english_indices]], axis=0)
+    train_y = np.concatenate([ori_y, english_y[english_indices]], axis=0)
+
+    print(
+        f"Stage 2/2: Ori-specific learning on {len(ori_x)} supervised/replay "
+        f"sequences plus {english_replay_count} English replay sequences "
+        f"for {epochs} epochs."
+    )
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
             learning_rate=5e-6,
@@ -324,16 +402,30 @@ def train_small(
         "model": "ori-small",
         "started_from_existing_weights": True,
         "tokenizer_rebuilt": False,
+        "english_source": "Standard Ebooks public-domain editions; CC0 contribution metadata verified",
+        "english_passages": len(english_texts),
+        "english_characters": english_characters,
+        "english_training_windows": int(len(english_x)),
+        "english_epochs_completed": len(english_history.history.get("loss", [])),
+        "english_final_training_loss": float(english_history.history["loss"][-1]),
+        "english_learning_rate": 2e-6,
         "new_examples_before_leakage_filter": len(raw_new_texts),
         "new_examples": len(new_texts),
         "replay_examples_before_leakage_filter": len(raw_old_texts),
         "replay_examples": replay_count,
         "replay_to_new_ratio": replay_count / max(len(new_texts), 1),
+        "ori_supervised_sequences": int(len(ori_x)),
+        "english_replay_sequences": int(english_replay_count),
+        "english_replay_to_ori_sequence_ratio": english_replay_count / max(len(ori_x), 1),
+        "training_sequences": int(len(train_x)),
         "learning_rate": 5e-6,
         "training_data_filter": filtering_stats,
-        "training_sequences": int(len(train_x)),
         "sequence_length": context,
-        "epochs_completed": len(history.history.get("loss", [])),
+        "ori_epochs_completed": len(history.history.get("loss", [])),
+        "epochs_completed": (
+            len(english_history.history.get("loss", []))
+            + len(history.history.get("loss", []))
+        ),
         "baseline_eval_loss": baseline_loss,
         "candidate_eval_loss": candidate_loss,
         "baseline_generation_quality": baseline_generation,
@@ -348,6 +440,7 @@ def train_small(
         "generation_quality_improved": bool(generation_improved),
         "accepted": bool(accepted),
     }
+
 
 
 def train_core(
@@ -468,14 +561,20 @@ def main() -> None:
     parser.add_argument("--small-eval-data", default="tensorflow_core/data/ori_eval_expanded.jsonl")
     parser.add_argument("--core-epochs", type=int, default=1)
     parser.add_argument("--skip-core", action="store_true", help="Fine-tune only Ori Small and leave Ori Core unchanged.")
-    parser.add_argument("--small-epochs", type=int, default=1)
+    parser.add_argument("--small-epochs", type=int, default=4)
+    parser.add_argument("--small-english-epochs", type=int, default=3)
+    parser.add_argument("--small-english-max-chars", type=int, default=500_000)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
 
-    if (not args.skip_core and not 1 <= args.core_epochs <= 2) or not 1 <= args.small_epochs <= 2:
-        raise ValueError("Incremental fine-tuning is limited to 1-2 epochs per selected model.")
+    if (not args.skip_core and not 1 <= args.core_epochs <= 2) or not 1 <= args.small_epochs <= 4:
+        raise ValueError("Ori-specific continuation is limited to 1-4 epochs; Core remains limited to 1-2.")
+    if not 1 <= args.small_english_epochs <= 4:
+        raise ValueError("English continuation is limited to 1-4 epochs.")
+    if not 50_000 <= args.small_english_max_chars <= 1_000_000:
+        raise ValueError("English continuation corpus must be between 50,000 and 1,000,000 characters.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
 
@@ -499,6 +598,8 @@ def main() -> None:
         Path(args.small_replay_data),
         Path(args.small_eval_data),
         epochs=args.small_epochs,
+        english_epochs=args.small_english_epochs,
+        english_max_chars=args.small_english_max_chars,
         batch_size=args.batch_size,
         seed=args.seed,
     )
