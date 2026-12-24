@@ -27,6 +27,7 @@ try:
     from training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
+        balanced_replay_count,
     )
 except ImportError:
     from tensorflow_core.training_data_utils import (
@@ -269,7 +270,7 @@ def train_small(
             "evaluation prompts and duplicate prompt targets."
         )
 
-    replay_count = min(len(old_texts), max(24, min(64, len(new_texts) * 2)))
+    replay_count = balanced_replay_count(len(new_texts), len(old_texts))
     replay = random.Random(seed).sample(old_texts, replay_count)
     train_x, train_y = make_lm_arrays(
         new_texts + replay, tokenizer, context
@@ -288,7 +289,7 @@ def train_small(
     baseline_generation = generation_quality(model, tokenizer, eval_rows)
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=1e-5,
+            learning_rate=5e-6,
             weight_decay=1e-5,
             clipnorm=0.5,
         ),
@@ -326,6 +327,8 @@ def train_small(
         "new_examples": len(new_texts),
         "replay_examples_before_leakage_filter": len(raw_old_texts),
         "replay_examples": replay_count,
+        "replay_to_new_ratio": replay_count / max(len(new_texts), 1),
+        "learning_rate": 5e-6,
         "training_data_filter": filtering_stats,
         "training_sequences": int(len(train_x)),
         "sequence_length": context,
