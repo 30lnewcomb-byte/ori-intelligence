@@ -112,7 +112,10 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
         self.assertIn("ORI_FINE_TUNE_SMALL_ONLY", script)
         self.assertIn("FINE_TUNE_EXTRA_ARGS+=(--skip-core)", script)
-        self.assertIn("--small-data tensorflow_core/data/ori_small_incremental.jsonl", script)
+        self.assertIn('SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"', script)
+        self.assertIn("cat tensorflow_core/data/ori_small_incremental.jsonl", script)
+        self.assertIn("ori_small_teacher_distilled.jsonl", script)
+        self.assertIn('--small-data "${SMALL_TRAINING_DATA}"', script)
 
     def test_incremental_script_reuses_weights_and_tokenizer(self):
         script = (
