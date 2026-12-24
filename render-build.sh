@@ -15,6 +15,13 @@ echo "Installing Ori Intelligence runtime dependencies..."
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
+# Optional one-shot live check of the isolated mentor API. This is deliberately
+# non-fatal and never starts training or exposes the service credential.
+if [[ "${ORI_MENTOR_SMOKE_TEST:-false}" == "true" ]]; then
+  echo "Running one-shot authenticated Ori Mentor inference check..."
+  python scripts/mentor_smoke_test.py
+fi
+
 # A full rebuild is intentionally blocked unless a second, explicit safety
 # switch is also supplied. Incremental fine-tuning is the normal improvement
 # path and never calls the from-scratch trainers.
