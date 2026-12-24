@@ -48,6 +48,9 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("generate_cad_candidates(", workers)
         self.assertIn('worker_prompt = f"User: {prompt.strip()} Ori:"', workers)
         self.assertIn("cad_task_prefix(prompt)", decoder)
+        self.assertIn("compile_cad_plan(plan)", decoder)
+        self.assertIn('"compiler_valid": compiler_valid', decoder)
+        self.assertIn('result["compiler_valid"] and result["solid_valid"]', workers)
         self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 
     def test_3d_quality_gate_keeps_exact_reference_geometry_requirement(self):
@@ -55,6 +58,9 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("generated_preview", trainer)
         self.assertIn("cad_quality_report.json", trainer)
         self.assertIn("matches_reference_geometry", trainer)
+        self.assertIn('"compiler_source_generated": candidate["compiler_valid"]', trainer)
+        self.assertIn('"solid_plan_validated": candidate["solid_valid"]', trainer)
+        self.assertIn('"validation_scope"', trainer)
         self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
         self.assertIn("No worker weights were promoted", trainer)
 
