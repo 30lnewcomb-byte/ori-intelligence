@@ -22,6 +22,13 @@ if [[ "${ORI_MENTOR_SMOKE_TEST:-false}" == "true" ]]; then
   python scripts/mentor_smoke_test.py
 fi
 
+# Run the six hand-written mentor quality cases only when explicitly requested.
+# This produces advisory benchmark logs only; it never touches training data.
+if [[ "${ORI_MENTOR_BENCHMARK:-false}" == "true" ]]; then
+  echo "Running the bounded six-case Ori Mentor quality benchmark..."
+  python scripts/mentor_quality_benchmark.py
+fi
+
 # A full rebuild is intentionally blocked unless a second, explicit safety
 # switch is also supplied. Incremental fine-tuning is the normal improvement
 # path and never calls the from-scratch trainers.
