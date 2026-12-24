@@ -38,6 +38,18 @@ The full from-scratch path is deliberately blocked unless both `ORI_TRAIN_MODELS
 
 The model uses a SentencePiece BPE tokenizer shared by both stages, and replay examples help reduce catastrophic forgetting during fine-tuning. This remains a compact bootstrap model, not a general-purpose assistant.
 
+### Optional local Mentor distillation
+
+Ori Small's compact checkpoint needs stronger supervised targets than repeated short fine-tunes can provide. A local data-preparation script can use the installed Ollama Mentor to draft additional examples without a hosted API:
+
+```bash
+python tensorflow_core/mentor_distill.py
+```
+
+The defaults use `qwen3.5:4b` at `http://127.0.0.1:11434`, read the curated Ori Small training prompts, skip structured tool/action examples, exclude exact prompts from the held-out evaluation file, and write `tensorflow_core/data/ori_small_teacher_distilled.jsonl`. The script only prepares data; it does not train or deploy weights. Review the generated file before committing it. A later small-only Render fine-tune includes it automatically when the file exists, while the candidate still must pass the existing loss and generation-quality gates.
+
+The teacher should run locally through Ollama; do not expose the Ollama port publicly. Avoid adding private conversation logs or personal data to the seed set.
+
 ## Deployment and model artifacts
 
 The standalone Render service builds from this repository root with Python 3.12.9 and starts:
