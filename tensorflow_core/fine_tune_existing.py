@@ -29,6 +29,11 @@ except ImportError:
     from tensorflow_core.english_corpus import download_standard_ebook_corpus
 
 try:
+    from mentor_review import review_candidate_outputs
+except ImportError:
+    from tensorflow_core.mentor_review import review_candidate_outputs
+
+try:
     from training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
@@ -247,6 +252,7 @@ def generation_quality(
         scores.append(f1)
         details.append({
             "prompt": prompt,
+            "expected": expected[:500],
             "generated": generated[:500],
             "token_f1": f1,
             "usable": usable,
@@ -384,6 +390,9 @@ def train_small(
     )
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     candidate_generation = generation_quality(model, tokenizer, eval_rows)
+    # The optional mentor only reviews weak candidate answers for the report.
+    # Its feedback never enters training tensors or the checkpoint acceptance gate.
+    mentor_review = review_candidate_outputs(candidate_generation["details"])
 
     generation_improved = generation_quality_improved(
         baseline_generation,
@@ -430,6 +439,8 @@ def train_small(
         "candidate_eval_loss": candidate_loss,
         "baseline_generation_quality": baseline_generation,
         "candidate_generation_quality": candidate_generation,
+        "mentor_review": mentor_review,
+        "mentor_feedback_affects_checkpoint_acceptance": False,
         "generation_evaluation": {
             "max_new_tokens": 80,
             "temperature": 0.2,

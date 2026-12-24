@@ -38,12 +38,16 @@ The built-in web UI is disabled. No shell, filesystem, browser, MCP, or agent to
 
 ## Ori integration
 
-`client.py` is an advisory-only client example. It expects:
+The Ori Intelligence training pipeline now has an **opt-in, advisory-only** bridge in `tensorflow_core/mentor_review.py`. It is called after Ori Small's candidate evaluation and reviews only a bounded number of the weakest candidate answers. Feedback is stored in the fine-tuning summary report so a human can use it to prepare future curated data.
 
-- `ORI_MENTOR_BASE_URL=https://<service>.onrender.com/v1`
+Configure these environment variables on the **Ori Intelligence** Render service:
+
+- `ORI_MENTOR_BASE_URL=https://ori-mentor.onrender.com/v1`
 - `ORI_MENTOR_API_KEY=<same secret as LLAMA_API_KEY>`
+- `ORI_MENTOR_ENABLED=false` (default; keep disabled until live inference and quality checks pass)
+- `ORI_MENTOR_MAX_REVIEWS=4` (bounded to 1–8)
 
-It is intentionally not wired into Ori's production training path yet. Mentor output must be independently reviewed and tested. It must not write training files, alter weights, promote checkpoints, or bypass Ori's existing quality gate.
+The mentor bridge does not run during normal chat requests. It runs only inside a fine-tuning job when explicitly enabled. It does not add mentor text to training tensors or curated datasets, alter weights, promote checkpoints, or affect the existing acceptance gate. Mentor errors are recorded in the report and do not fail the training job.
 
 ## Validation gates
 
