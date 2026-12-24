@@ -52,10 +52,10 @@ def generate_cad_candidates(
                 "Use exact field names, commas, colons, and three-number vectors; "
                 "preserve every requested dimension and produce a closed solid."
             )
-            # Keep the response boundary at the very end of the prompt. Adding
-            # correction text after "Result:" teaches/asks the model to continue
-            # the output with an instruction instead of the expected JSON plan.
-            result_marker = "\nResult:"
+            # Keep the learned Ori response boundary at the very end of the prompt.
+            # Appending correction text after it would make the model continue the
+            # answer with an instruction instead of the expected JSON plan.
+            result_marker = "\nOri:"
             result_index = worker_prompt.rfind(result_marker)
             if result_index < 0:
                 raise ValueError("CAD task prompt is missing its Result boundary.")

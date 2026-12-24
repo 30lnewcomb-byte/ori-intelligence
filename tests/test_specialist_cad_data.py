@@ -32,18 +32,21 @@ class SpecialistCadDataTests(unittest.TestCase):
 
     def test_3d_training_evaluation_and_runtime_share_json_instruction(self):
         expected = cad_task_prefix("Create a 20 mm cube.")
-        self.assertTrue(expected.startswith("Task: Create a 20 mm cube."))
+        self.assertTrue(expected.startswith("User: Create a 20 mm cube."))
         self.assertIn('"operations"', expected)
         self.assertIn('"size":[x,y,z]', expected)
         self.assertIn("preserve all numeric dimensions", expected)
-        self.assertTrue(expected.endswith("Result:"))
+        self.assertTrue(expected.endswith("Ori:"))
+        self.assertIn("CAD schema:", expected)
 
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
         workers = (ROOT / "tensorflow_core" / "specialized_workers.py").read_text(encoding="utf-8")
         decoder = (ROOT / "tensorflow_core" / "cad_decoding.py").read_text(encoding="utf-8")
         self.assertIn("prefix_builder = cad_task_prefix if worker_id == \"ori-3d\" else None", trainer)
+        self.assertIn('prefix = prefix_builder(prompt) if prefix_builder else f"User: {prompt.strip()} Ori:"', trainer)
         self.assertIn("generate_cad_candidates(", trainer)
         self.assertIn("generate_cad_candidates(", workers)
+        self.assertIn('worker_prompt = f"User: {prompt.strip()} Ori:"', workers)
         self.assertIn("cad_task_prefix(prompt)", decoder)
         self.assertIn("448 if worker.spec.worker_id == \"ori-3d\" else 160", workers)
 

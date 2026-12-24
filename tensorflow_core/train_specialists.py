@@ -217,7 +217,7 @@ def make_arrays(
     pad = tokenizer.vocab["<pad>"]
 
     for prompt, result in pairs:
-        prefix = prefix_builder(prompt) if prefix_builder else f"Task: {prompt}\nResult:"
+        prefix = prefix_builder(prompt) if prefix_builder else f"User: {prompt.strip()} Ori:"
         prefix_ids = tokenizer.encode(prefix, add_bos=True, add_eos=False)
         result_ids = tokenizer.encode(result, add_bos=False, add_eos=True)
 
