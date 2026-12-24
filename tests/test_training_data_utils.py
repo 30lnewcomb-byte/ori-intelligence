@@ -1,6 +1,9 @@
 import unittest
 
-from tensorflow_core.training_data_utils import filter_small_prompt_sets
+from tensorflow_core.training_data_utils import (
+    balanced_replay_count,
+    filter_small_prompt_sets,
+)
 
 
 class SmallPromptLeakageTests(unittest.TestCase):
@@ -27,6 +30,24 @@ class SmallPromptLeakageTests(unittest.TestCase):
         self.assertEqual(stats["new_examples_removed_for_duplicate_prompt"], 1)
         self.assertEqual(stats["replay_examples_removed_for_eval_overlap"], 1)
         self.assertEqual(stats["replay_examples_removed_for_duplicate_prompt"], 1)
+
+
+class BalancedReplayCountTests(unittest.TestCase):
+    def test_uses_all_available_replay_when_less_than_new_examples(self):
+        self.assertEqual(balanced_replay_count(352, 216), 216)
+
+    def test_caps_replay_at_new_example_count(self):
+        self.assertEqual(balanced_replay_count(80, 230), 80)
+
+    def test_handles_empty_replay(self):
+        self.assertEqual(balanced_replay_count(352, 0), 0)
+
+    def test_rejects_negative_counts(self):
+        with self.assertRaises(ValueError):
+            balanced_replay_count(-1, 10)
+        with self.assertRaises(ValueError):
+            balanced_replay_count(10, -1)
+
 
 
 if __name__ == "__main__":

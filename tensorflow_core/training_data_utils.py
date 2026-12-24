@@ -94,3 +94,10 @@ def generation_quality_improved(
         candidate_f1 >= max(0.08, baseline_f1 + 0.01)
         and candidate_usable >= max(0.5, baseline_usable)
     )
+
+
+def balanced_replay_count(new_count: int, available_replay_count: int) -> int:
+    """Use as much clean replay as available, capped at the new-example count."""
+    if new_count < 0 or available_replay_count < 0:
+        raise ValueError("example counts cannot be negative")
+    return min(new_count, available_replay_count)
