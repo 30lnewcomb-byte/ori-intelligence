@@ -149,6 +149,13 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       echo "Small-only continuation requested; Ori Core weights will remain untouched."
     fi
 
+    SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"
+    cat tensorflow_core/data/ori_small_incremental.jsonl > "${SMALL_TRAINING_DATA}"
+    if [[ -s "tensorflow_core/data/ori_small_teacher_distilled.jsonl" ]]; then
+      echo "Including reviewed local Mentor-distilled examples in Ori Small training."
+      cat tensorflow_core/data/ori_small_teacher_distilled.jsonl >> "${SMALL_TRAINING_DATA}"
+    fi
+
     python tensorflow_core/fine_tune_existing.py \
       --core-input "${CORE_MODEL}" \
       --core-output "${CANDIDATE_ROOT}/models/ori_core.keras" \
@@ -156,7 +163,7 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --small-output-dir "${CANDIDATE_ROOT}/artifacts/ori-small" \
       --core-data tensorflow_core/data/ori_core_incremental.jsonl \
       --core-eval-data tensorflow_core/data/ori_core_eval_incremental.jsonl \
-      --small-data tensorflow_core/data/ori_small_incremental.jsonl \
+      --small-data "${SMALL_TRAINING_DATA}" \
       --small-replay-data tensorflow_core/data/ori_training_expanded.jsonl \
       --small-eval-data tensorflow_core/data/ori_eval_expanded.jsonl \
       --core-epochs "${ORI_CORE_FINE_TUNE_EPOCHS:-1}" \
