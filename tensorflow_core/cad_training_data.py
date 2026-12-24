@@ -18,7 +18,7 @@ CAD_SYSTEM_PROMPT = (
 
 def cad_task_prefix(prompt: str) -> str:
     """Keep the schema reminder next to the generation boundary."""
-    return f"Task: {prompt.strip()}\nSchema: {CAD_SYSTEM_PROMPT}\nResult:"
+    return f"User: {prompt.strip()}\nCAD schema: {CAD_SYSTEM_PROMPT}\nOri:"
 
 
 def _cad_plan(operations: list[dict]) -> str:
