@@ -146,7 +146,7 @@ def evaluate_cad_generation(
     tokenizer: OriTokenizer,
     eval_pairs: list[tuple[str, str]],
 ) -> dict:
-    """Measure whether the runtime's selected CAD candidate matches exact reference geometry."""
+    """Require source compilation, solid-plan validation, and an exact reference-plan match."""
     details = []
     for index, (prompt, expected_json) in enumerate(eval_pairs, start=1):
         print(
@@ -162,13 +162,16 @@ def evaluate_cad_generation(
         plan = candidate["plan"]
         expected_plan = json.loads(expected_json)
         geometry_match = bool(
-            candidate["solid_valid"]
+            candidate["compiler_valid"]
+            and candidate["solid_valid"]
             and isinstance(plan, dict)
             and plan == expected_plan
         )
         error = None
         if not candidate["schema_valid"]:
             error = "No schema-valid JSON CAD plan was generated."
+        elif not candidate["compiler_valid"]:
+            error = "CAD source compiler could not generate OpenSCAD source."
         elif not candidate["solid_valid"]:
             failed_attempts = [
                 item["error"] for item in candidate["attempts"] if item.get("error")
@@ -180,8 +183,8 @@ def evaluate_cad_generation(
         details.append({
             "prompt": prompt,
             "valid": geometry_match,
-            "compiled": candidate["schema_valid"],
-            "closed_nonzero_volume_solid": candidate["solid_valid"],
+            "compiler_source_generated": candidate["compiler_valid"],
+            "solid_plan_validated": candidate["solid_valid"],
             "matches_reference_geometry": geometry_match,
             "error": error,
             "finish_reason": candidate["finish_reason"],
@@ -199,6 +202,11 @@ def evaluate_cad_generation(
         "valid_plans": passed,
         "pass_rate": passed / len(details) if details else 0.0,
         "details": details,
+        "validation_scope": {
+            "compiler": "compile_cad_plan generated OpenSCAD source; this gate does not run the OpenSCAD geometry engine.",
+            "solid_validation": "CAD plan rules plus mesh topology and volume checks for explicit meshes; primitive and boolean outputs are not meshed here.",
+            "reference_match": "The generated plan must exactly equal the held-out reference plan.",
+        },
         "decoding_schedule": [
             {"temperature": temperature, "top_k": top_k}
             for temperature, top_k in CAD_DECODE_SCHEDULE
@@ -464,7 +472,7 @@ def train_worker(
             raise RuntimeError("Ori 3D bootstrap requires held-out geometry prompts.")
         cad_quality = evaluate_cad_generation(model, tokenizer, eval_pairs)
         print(
-            "Ori 3D reference-matching solid generation: "
+            "Ori 3D reference-matching CAD plan generation: "
             f"{cad_quality['valid_plans']}/{cad_quality['examples']} "
             f"({cad_quality['pass_rate']:.1%})",
             flush=True,
@@ -479,8 +487,8 @@ def train_worker(
             print(json.dumps({
                 "prompt": item["prompt"],
                 "valid": item["valid"],
-                "compiled": item["compiled"],
-                "closed_nonzero_volume_solid": item["closed_nonzero_volume_solid"],
+                "compiler_source_generated": item["compiler_source_generated"],
+                "solid_plan_validated": item["solid_plan_validated"],
                 "matches_reference_geometry": item["matches_reference_geometry"],
                 "error": item["error"],
                 "generated_preview": item["generated_preview"],
@@ -488,7 +496,7 @@ def train_worker(
         if cad_quality["pass_rate"] < 0.70:
             raise RuntimeError(
                 "Ori 3D quality gate failed: fewer than 70% of held-out prompts "
-                "produced exact, compiler-valid, closed, non-zero-volume reference geometry. "
+                "produced exact reference CAD plans that pass source generation and solid-plan validation. "
                 "No worker weights were promoted."
             )
 
