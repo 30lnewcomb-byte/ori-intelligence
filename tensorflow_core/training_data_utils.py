@@ -1,6 +1,7 @@
 """Pure helpers for preventing Ori Small training/evaluation prompt leakage."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -70,3 +71,26 @@ def filter_small_prompt_sets(
             accepted_replay.append(text)
 
     return accepted_new, accepted_replay, stats
+
+
+def generation_quality_improved(
+    baseline: dict[str, Any],
+    candidate: dict[str, Any],
+) -> bool:
+    """Require a meaningful lexical gain without reducing readable outputs."""
+    try:
+        baseline_f1 = float(baseline["mean_word_f1"])
+        candidate_f1 = float(candidate["mean_word_f1"])
+        baseline_usable = float(baseline["usable_rate"])
+        candidate_usable = float(candidate["usable_rate"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+    metrics = (baseline_f1, candidate_f1, baseline_usable, candidate_usable)
+    if not all(math.isfinite(value) for value in metrics):
+        return False
+
+    return (
+        candidate_f1 >= max(0.08, baseline_f1 + 0.01)
+        and candidate_usable >= max(0.5, baseline_usable)
+    )
