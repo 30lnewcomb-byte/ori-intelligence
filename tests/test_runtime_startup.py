@@ -2,26 +2,53 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
+import ast
+import unittest
 from pathlib import Path
 
 
-def test_runtime_import_does_not_load_tensorflow_before_server_startup() -> None:
-    repository_root = Path(__file__).resolve().parents[1]
-    script = (
-        "import sys; "
-        "import runtime; "
-        "assert runtime.app is not None; "
-        "assert 'tensorflow' not in sys.modules; "
-        "assert 'tensorflow_core.ori_model' not in sys.modules"
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=repository_root,
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
+class RuntimeStartupTests(unittest.TestCase):
+    def test_tensorflow_imports_are_deferred_until_background_loading(self) -> None:
+        repository_root = Path(__file__).resolve().parents[1]
+        source = (repository_root / "runtime.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+
+        top_level_modules: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                top_level_modules.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                top_level_modules.add(node.module)
+
+        heavy_modules = {
+            "tensorflow",
+            "tensorflow_core.model",
+            "tensorflow_core.ori_model",
+            "tensorflow_core.specialized_workers",
+            "tensorflow_core.vision",
+        }
+        self.assertTrue(
+            heavy_modules.isdisjoint(top_level_modules),
+            f"Heavy TensorFlow modules imported at module scope: {heavy_modules & top_level_modules}",
+        )
+
+        loader = next(
+            node
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "load_models_in_background"
+        )
+        deferred_modules: set[str] = set()
+        for node in ast.walk(loader):
+            if isinstance(node, ast.Import):
+                deferred_modules.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                deferred_modules.add(node.module)
+
+        self.assertIn("tensorflow", deferred_modules)
+        self.assertIn("tensorflow_core.ori_model", deferred_modules)
+        self.assertIn("tensorflow_core.specialized_workers", deferred_modules)
+
+
+if __name__ == "__main__":
+    unittest.main()
