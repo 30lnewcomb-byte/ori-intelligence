@@ -151,10 +151,8 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
 
     SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"
     cat tensorflow_core/data/ori_small_incremental.jsonl > "${SMALL_TRAINING_DATA}"
-    if [[ -s "tensorflow_core/data/ori_small_teacher_distilled.jsonl" ]]; then
-      echo "Including reviewed local Mentor-distilled examples in Ori Small training."
-      cat tensorflow_core/data/ori_small_teacher_distilled.jsonl >> "${SMALL_TRAINING_DATA}"
-    fi
+    cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "${SMALL_TRAINING_DATA}"
+    echo "Including hand-curated supervised examples in Ori Small training."
 
     python tensorflow_core/fine_tune_existing.py \
       --core-input "${CORE_MODEL}" \
