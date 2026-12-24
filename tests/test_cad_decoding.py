@@ -41,8 +41,8 @@ class CadDecodingTests(unittest.TestCase):
         retry_prompt = model.calls[1]["prompt"]
         self.assertIn("previous candidate was rejected", retry_prompt)
         self.assertIn("No JSON CAD plan was generated", retry_prompt)
-        self.assertLess(retry_prompt.index("Correction:"), retry_prompt.rindex("\nResult:"))
-        self.assertTrue(retry_prompt.rstrip().endswith("Result:"))
+        self.assertLess(retry_prompt.index("Correction:"), retry_prompt.rindex("\nOri:"))
+        self.assertTrue(retry_prompt.rstrip().endswith("Ori:"))
         self.assertEqual(result["plan"]["operations"][0]["size"], [10, 12, 14])
 
     def test_stops_after_first_valid_solid(self):
