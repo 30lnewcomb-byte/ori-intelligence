@@ -75,7 +75,7 @@ def generate_worker(
             prompt,
             max_new_tokens=token_budget,
         )
-        if result["solid_valid"] and isinstance(result["plan"], dict):
+        if result["compiler_valid"] and result["solid_valid"] and isinstance(result["plan"], dict):
             return json.dumps(result["plan"], separators=(",", ":"))
         return str(result["text"]).split("User:", 1)[0].strip()
 

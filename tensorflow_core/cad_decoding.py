@@ -4,12 +4,12 @@ from __future__ import annotations
 from typing import Any
 
 try:
-    from cad_compiler import validate_cad_solid_plan
+    from cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from cad_plan_validation import validate_cad_plan
     from chat_protocol import extract_json_object
     from cad_training_data import cad_task_prefix
 except ModuleNotFoundError:
-    from tensorflow_core.cad_compiler import validate_cad_solid_plan
+    from tensorflow_core.cad_compiler import compile_cad_plan, validate_cad_solid_plan
     from tensorflow_core.cad_plan_validation import validate_cad_plan
     from tensorflow_core.chat_protocol import extract_json_object
     from tensorflow_core.cad_training_data import cad_task_prefix
@@ -32,7 +32,7 @@ def generate_cad_candidates(
     *,
     max_new_tokens: int = 448,
 ) -> dict[str, Any]:
-    """Generate candidates until one passes both schema and solid validation.
+    """Generate candidates until one passes schema, source-compiler, and solid-plan validation.
 
     The same schedule is used by training evaluation and runtime inference.
     Reference matching remains an external evaluation-only check.
@@ -76,6 +76,7 @@ def generate_cad_candidates(
         plan = extract_json_object(generated)
         error: str | None = None
         schema_valid = False
+        compiler_valid = False
         solid_valid = False
 
         try:
@@ -83,6 +84,10 @@ def generate_cad_candidates(
                 raise ValueError("No JSON CAD plan was generated.")
             validate_cad_plan(plan)
             schema_valid = True
+            source = compile_cad_plan(plan)
+            if not isinstance(source, str) or not source.strip():
+                raise ValueError("CAD compiler produced empty OpenSCAD source.")
+            compiler_valid = True
             validate_cad_solid_plan(plan)
             solid_valid = True
         except (TypeError, ValueError) as exc:
@@ -94,6 +99,7 @@ def generate_cad_candidates(
             "top_k": top_k,
             "finish_reason": finish_reason,
             "schema_valid": schema_valid,
+            "compiler_valid": compiler_valid,
             "solid_valid": solid_valid,
             "error": error,
             "generated": generated,
@@ -116,6 +122,7 @@ def generate_cad_candidates(
         "generated": "",
         "plan": None,
         "schema_valid": False,
+        "compiler_valid": False,
         "solid_valid": False,
         "error": "No CAD decoding attempt was executed.",
     }
@@ -124,6 +131,7 @@ def generate_cad_candidates(
         "finish_reason": result["finish_reason"],
         "plan": result["plan"],
         "schema_valid": result["schema_valid"],
+        "compiler_valid": result["compiler_valid"],
         "solid_valid": result["solid_valid"],
         "selected_attempt": result["attempt"] if selected else None,
         "attempts": attempts,
