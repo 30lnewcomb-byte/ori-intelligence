@@ -38,11 +38,11 @@ def _enabled() -> bool:
 
 
 def _max_reviews() -> int:
-    raw = os.getenv("ORI_MENTOR_MAX_REVIEWS", "4").strip()
+    raw = os.getenv("ORI_MENTOR_MAX_REVIEWS", "1").strip()
     try:
         value = int(raw)
     except ValueError:
-        value = 4
+        value = 1
     return min(8, max(1, value))
 
 
@@ -51,7 +51,7 @@ def _request_review(
     api_key: str,
     detail: dict[str, Any],
     *,
-    timeout: float = 150.0,
+    timeout: float = 300.0,
 ) -> str:
     prompt = {
         "evaluation_prompt": str(detail.get("prompt", ""))[:3000],
@@ -77,7 +77,7 @@ def _request_review(
             },
         ],
         "temperature": 0.1,
-        "max_tokens": 160,
+        "max_tokens": 64,
         "stream": False,
     }
     request = Request(
