@@ -77,7 +77,7 @@ def _request_review(
             },
         ],
         "temperature": 0.1,
-        "max_tokens": 64,
+        "max_tokens": 32,
         "stream": False,
     }
     request = Request(
