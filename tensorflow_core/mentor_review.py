@@ -76,8 +76,12 @@ def _request_review(
                 ),
             },
         ],
-        "temperature": 0.1,
-        "max_tokens": 32,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "presence_penalty": 1.5,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "max_tokens": 64,
         "stream": False,
     }
     request = Request(
