@@ -21,4 +21,4 @@ EXPOSE 10000
 # Render Free has 512 MB RAM. This deliberately starts with a small context,
 # one request slot, one CPU thread, small batches, and no built-in web UI.
 # The required LLAMA_API_KEY environment variable enables bearer-token auth.
-CMD ["-m", "/models/ori-mentor.gguf", "--alias", "ori-mentor", "--host", "0.0.0.0", "--port", "10000", "--ctx-size", "512", "--n-predict", "160", "--threads", "1", "--threads-http", "1", "--batch-size", "16", "--ubatch-size", "16", "--parallel", "1", "--no-webui", "--no-warmup", "--no-cache-prompt"]
+CMD ["-m", "/models/ori-mentor.gguf", "--alias", "ori-mentor", "--host", "0.0.0.0", "--port", "10000", "--ctx-size", "512", "--n-predict", "96", "--threads", "1", "--threads-http", "1", "--batch-size", "16", "--ubatch-size", "16", "--parallel", "1", "--jinja", "--reasoning", "off", "--reasoning-budget", "0", "--no-webui", "--no-warmup", "--no-cache-prompt"]
