@@ -36,7 +36,7 @@ services:
     name: ori-small-b
     runtime: python
     repo: https://github.com/30lnewcomb-byte/ori-intelligence
-    branch: ori-small-b-blueprint-wiring
+    branch: main
     region: ohio
     plan: free
     buildCommand: bash render-small-b-build.sh
