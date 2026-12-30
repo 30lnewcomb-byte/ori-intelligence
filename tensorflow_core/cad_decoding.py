@@ -31,15 +31,19 @@ def generate_cad_candidates(
     prompt: str,
     *,
     max_new_tokens: int = 448,
+    expected_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate candidates until one passes both schema and solid validation.
+    """Return the first solid runtime would use and optional reference diagnostics.
 
-    The same schedule is used by training evaluation and runtime inference.
-    Reference matching remains an external evaluation-only check.
+    Runtime inference returns the first schema-valid closed solid. When an
+    expected_plan is supplied, evaluation keeps exploring the bounded retry
+    schedule to report whether a later candidate could match the reference,
+    but it never substitutes that later candidate for runtime-selected output.
     """
     worker_prompt = cad_task_prefix(prompt)
     attempts: list[dict[str, Any]] = []
-    selected: dict[str, Any] | None = None
+    runtime_selected: dict[str, Any] | None = None
+    reference_selected: dict[str, Any] | None = None
     last: dict[str, Any] | None = None
     previous_error: str | None = None
 
@@ -88,6 +92,14 @@ def generate_cad_candidates(
         except (TypeError, ValueError) as exc:
             error = str(exc)
 
+        reference_match = (
+            plan == expected_plan
+            if expected_plan is not None and isinstance(plan, dict)
+            else None
+        )
+        if solid_valid and expected_plan is not None and not reference_match:
+            error = "Candidate is a valid solid but does not match the exact reference geometry."
+
         record = {
             "attempt": attempt_index,
             "temperature": temperature,
@@ -95,6 +107,7 @@ def generate_cad_candidates(
             "finish_reason": finish_reason,
             "schema_valid": schema_valid,
             "solid_valid": solid_valid,
+            "matches_reference_geometry": reference_match,
             "error": error,
             "generated": generated,
             "plan": plan,
@@ -106,11 +119,19 @@ def generate_cad_candidates(
         })
         last = record
         previous_error = error or "The candidate was not a closed, non-zero-volume solid."
-        if solid_valid:
-            selected = record
+
+        # This is the actual production behavior: the runtime returns the first
+        # schema-valid, closed solid, even when no hidden reference is available.
+        if solid_valid and runtime_selected is None:
+            runtime_selected = record
+
+        if solid_valid and expected_plan is None:
+            break
+        if solid_valid and reference_match is True:
+            reference_selected = record
             break
 
-    result = selected or last or {
+    result = runtime_selected or last or {
         "attempt": 0,
         "finish_reason": "not_started",
         "generated": "",
@@ -125,6 +146,9 @@ def generate_cad_candidates(
         "plan": result["plan"],
         "schema_valid": result["schema_valid"],
         "solid_valid": result["solid_valid"],
-        "selected_attempt": result["attempt"] if selected else None,
+        "matches_reference_geometry": result.get("matches_reference_geometry"),
+        "selected_attempt": runtime_selected["attempt"] if runtime_selected else None,
+        "reference_match_found": reference_selected is not None,
+        "reference_match_attempt": reference_selected["attempt"] if reference_selected else None,
         "attempts": attempts,
     }
