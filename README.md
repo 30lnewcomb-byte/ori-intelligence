@@ -198,6 +198,33 @@ returns `audio/wav`. See [the voice integration guide](docs/voice-integration.md
 for the separate-service setup and privacy requirements.
 
 
+## Specialist continuation and promotion
+
+Specialist maintenance continues an existing worker checkpoint when all three
+artifact files are present. A first-time worker is initialized from the current
+Ori Small checkpoint; subsequent revisions start from that worker's saved
+weights and the shared Ori Small tokenizer. Training happens in a temporary
+candidate directory. A failed candidate never overwrites the last good worker.
+
+Ori Coder is promoted only when its held-out loss improves and deterministic
+generation quality improves meaningfully without reducing the readable-output
+rate. Its training and evaluation sets must have no exact prompt or target
+overlap. Ori 3D must improve held-out loss and still produce exact reference
+geometry that passes the CAD schema/compiler checks on at least 70% of held-out
+prompts. A rejected candidate leaves the last good checkpoint in place.
+
+Ori Mentor feedback remains advisory. The automatic evaluation report may
+contain Mentor suggestions, but no suggestion enters training data through the
+merge script unless the row has `human_approved: true`, a non-empty
+`verified_by`, and non-empty `verification_notes`. Model-generated approval
+claims alone are not sufficient.
+
+Ori Vision currently uses pretrained ImageNet/COCO components. Do not claim
+domain-specific fine-tuning without a separately labelled Ori image dataset and
+a held-out image evaluation set. Runtime worker loading is controlled
+independently from training; keep it disabled on memory-constrained instances
+until startup memory and model readiness have been verified.
+
 ## Specialist fine-tuning
 
 Ori Coder and Ori 3D specialists start from the cached, pretrained Ori Small checkpoint. They reuse its tokenizer, model configuration, and learned weights before task-specific training; a specialist is not trained from random initialization. Ori 3D is only cached and loaded when held-out prompts produce exact, compiler-valid reference geometry for at least 70% of tests. A failed quality gate leaves the worker unavailable and preserves the previously cached base artifacts.
