@@ -80,6 +80,18 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertIn('if [[ "$ACCEPTED" == "true" ]]', build)
         self.assertIn("keeping the previous checkpoint unchanged", build)
 
+    def test_small_b_build_prioritizes_greetings_then_newest_curated_answers(self):
+        build = Path("render-small-b-build.sh").read_text(encoding="utf-8")
+        sources = [
+            "ori_small_greeting_training.jsonl",
+            "ori_small_curated_v4.jsonl",
+            "ori_small_curated_v3.jsonl",
+            "ori_small_curated_v2.jsonl",
+            "ori_small_incremental.jsonl",
+        ]
+        positions = [build.index(source) for source in sources]
+        self.assertEqual(positions, sorted(positions))
+
     def test_small_b_trainer_marks_small_a_as_untouched(self):
         source = Path("tensorflow_core/fine_tune_small_b.py").read_text(encoding="utf-8")
         self.assertIn('"small_a_checkpoint_modified": False', source)
