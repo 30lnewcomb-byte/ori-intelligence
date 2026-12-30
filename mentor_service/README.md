@@ -8,12 +8,12 @@ A separate, temporary Qwen inference service for Ori training support. It is del
 - Quantization: `Q2_K` GGUF from `gguf/Qwen3.5-0.8B-GGUF`
 - Runtime: `llama.cpp` server image `server-b13642`
 - License of the source Qwen model: Apache-2.0
-- Context: 512 tokens
-- Output default: 160 tokens
+- Context: 384 tokens
+- Output default: 48 tokens
 - Concurrency: one slot / one request at a time
 - Service plan: Render Free only for the initial feasibility test
 
-The model is aggressively quantized to fit a 512 MB service as a test. Its output quality is not assumed to be sufficient. The 0.8B model's Q2_K file is roughly 430 MB, so startup and inference memory are tight. If the service is killed for memory, do not keep retrying or silently switch to a paid plan.
+The model is aggressively quantized to fit the 512 MiB service. The previous Q2_K image used a roughly 410 MiB model file and was OOM-killed during a sequence of long review requests. The current IQ2_S file is roughly 356 MiB; the server now uses a 384-token context, 48-token output limit, and smaller batches. Quality must be checked against the six hand-written cases before Ori is allowed to call Mentor. If this build still exceeds the memory ceiling, keep Mentor disconnected rather than retrying the old image or silently switching to a paid plan.
 
 ## Deployment
 
