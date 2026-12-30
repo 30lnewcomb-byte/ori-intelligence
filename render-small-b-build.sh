@@ -89,9 +89,82 @@ PY
   echo "Small B bootstrap checkpoint cached independently."
 fi
 
+
 checkpoint_complete || {
   echo "ERROR: Ori Small B artifacts are incomplete."
   exit 1
 }
+
+# Optional one-shot continuation. Revision markers live beside this worker's
+# own build cache so later code-only deployments do not repeat training.
+FINE_TUNE_REVISION="${ORI_SMALL_B_FINE_TUNE_REVISION:-}"
+if [[ -n "$FINE_TUNE_REVISION" ]]; then
+  if [[ ! "$FINE_TUNE_REVISION" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
+    echo "ERROR: ORI_SMALL_B_FINE_TUNE_REVISION must be 1-64 safe characters."
+    exit 1
+  fi
+
+  FINE_TUNE_MARKER="${CACHE_ROOT}/fine-tune/$FINE_TUNE_REVISION.done"
+  FINE_TUNE_REJECTED="$FINE_TUNE_MARKER.rejected"
+  if [[ -f "$FINE_TUNE_MARKER" ]]; then
+    echo "Small B fine-tune revision $FINE_TUNE_REVISION already completed; skipping."
+  elif [[ -f "$FINE_TUNE_REJECTED" ]]; then
+    echo "Small B fine-tune revision $FINE_TUNE_REVISION previously failed quality gates; skipping."
+  else
+    TRAIN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/ori-small-b-finetune.XXXXXX")"
+    trap 'rm -rf "$TRAIN_ROOT"' EXIT
+    SMALL_TRAINING_DATA="$TRAIN_ROOT/ori-small-b-training.jsonl"
+    CANDIDATE_DIR="$TRAIN_ROOT/candidate"
+    SUMMARY_PATH="$TRAIN_ROOT/summary.json"
+
+    cat tensorflow_core/data/ori_small_incremental.jsonl > "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_curated_v4.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_greeting_training.jsonl >> "$SMALL_TRAINING_DATA"
+
+    echo "Starting isolated Ori Small B continuation from its own five-layer checkpoint..."
+    python tensorflow_core/fine_tune_small_b.py \
+      --base-dir "$MODEL_DIR" \
+      --output-dir "$CANDIDATE_DIR" \
+      --training-data "$SMALL_TRAINING_DATA" \
+      --replay-data tensorflow_core/data/ori_training_expanded.jsonl \
+      --evaluation-data tensorflow_core/data/ori_eval_expanded.jsonl \
+      --epochs "${ORI_SMALL_B_FINE_TUNE_EPOCHS:-1}" \
+      --batch-size "${ORI_SMALL_B_FINE_TUNE_BATCH_SIZE:-2}" \
+      --learning-rate "${ORI_SMALL_B_FINE_TUNE_LEARNING_RATE:-2e-6}" \
+      --seed 43 \
+      --summary "$SUMMARY_PATH"
+
+    ACCEPTED="$(SUMMARY_PATH="$SUMMARY_PATH" python - <<'PY'
+import json
+import os
+from pathlib import Path
+report = json.loads(Path(os.environ["SUMMARY_PATH"]).read_text(encoding="utf-8"))
+print("true" if report.get("accepted") is True else "false")
+PY
+)"
+
+    mkdir -p "$(dirname "$FINE_TUNE_MARKER")"
+    if [[ "$ACCEPTED" == "true" ]]; then
+      echo "Small B candidate passed all held-out quality gates; promoting only Small B."
+      cp "$SUMMARY_PATH" "$CANDIDATE_DIR/training_summary.json"
+      rm -rf "$MODEL_DIR"
+      cp -a "$CANDIDATE_DIR" "$MODEL_DIR"
+      mkdir -p "$CACHE_DIR"
+      rm -rf "${CACHE_DIR:?}/"*
+      cp -a "$MODEL_DIR/." "$CACHE_DIR/"
+      printf '%s\n' "$FINE_TUNE_REVISION" > "$FINE_TUNE_MARKER.tmp"
+      mv "$FINE_TUNE_MARKER.tmp" "$FINE_TUNE_MARKER"
+    else
+      echo "Small B candidate did not pass all held-out quality gates; keeping the previous checkpoint unchanged."
+      printf '%s\n' "$FINE_TUNE_REVISION" > "$FINE_TUNE_REJECTED.tmp"
+      mv "$FINE_TUNE_REJECTED.tmp" "$FINE_TUNE_REJECTED"
+    fi
+
+    rm -rf "$TRAIN_ROOT"
+    trap - EXIT
+  fi
+fi
 
 echo "Ori Small B build preparation completed."

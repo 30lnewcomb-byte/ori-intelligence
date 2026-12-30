@@ -263,3 +263,29 @@ until startup memory and model readiness have been verified.
 ## Specialist fine-tuning
 
 Ori Coder and Ori 3D are bootstrapped from the cached Ori Small checkpoint, then continue from their own last accepted specialist checkpoints on later revisions. Both use the shared Ori Small tokenizer and keep independent weights. Candidates are promoted only after held-out loss improves; Ori Coder must also improve generation quality without reducing readability, while Ori 3D must additionally produce exact, compiler-valid reference geometry for at least 70% of held-out tests. Failed candidates never overwrite a previously accepted worker.
+
+## Ori Small B independent continuation
+
+Ori Small B can run a separate, one-shot continuation experiment using its own
+five-layer checkpoint. This path is disabled unless
+`ORI_SMALL_B_FINE_TUNE_REVISION` is set on the Small B Render service.
+
+Optional build settings:
+
+- `ORI_SMALL_B_FINE_TUNE_EPOCHS`: 1 by default; allowed range 1-4.
+- `ORI_SMALL_B_FINE_TUNE_BATCH_SIZE`: 2 by default; allowed range 1-4.
+- `ORI_SMALL_B_FINE_TUNE_LEARNING_RATE`: 2e-6 by default; validated by the
+  existing conservative Ori Small learning-rate check.
+
+The worker combines Ori's incremental, curated, and greeting examples, replays
+existing Ori conversation examples, and evaluates against the held-out language
+and greeting set. English-corpus continuation is disabled for this Ori-focused
+experiment. The candidate starts from Small B's own saved weights and tokenizer;
+Small A is never loaded or modified by the worker's continuation script.
+
+A unique revision marker prevents a completed or rejected run from repeating
+on later code deployments. The candidate is copied into the worker's independent
+artifact cache only when the existing held-out loss, generation-quality, and
+greeting-quality gates all pass. A rejected candidate leaves the last accepted
+Small B checkpoint untouched. This mechanism does not train Ori Core or any
+specialist and does not grant the model tool permissions.
