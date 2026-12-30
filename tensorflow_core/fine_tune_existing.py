@@ -319,8 +319,13 @@ def train_small(
             "evaluation prompts and duplicate prompt targets."
         )
 
-    english_texts = download_standard_ebook_corpus(max_chars=english_max_chars)
-    english_x, english_y = make_document_arrays(english_texts, tokenizer, context)
+    english_texts: list[str] = []
+    english_x = np.empty((0, context), dtype=np.int32)
+    english_y = np.empty((0, context), dtype=np.int32)
+    english_history = None
+    if english_epochs > 0:
+        english_texts = download_standard_ebook_corpus(max_chars=english_max_chars)
+        english_x, english_y = make_document_arrays(english_texts, tokenizer, context)
 
     replay_count = balanced_replay_count(len(new_texts), len(old_texts))
     replay = random.Random(seed).sample(old_texts, replay_count)
@@ -339,36 +344,42 @@ def train_small(
     baseline_generation = generation_quality(model, tokenizer, language_eval_rows)
 
     english_characters = sum(map(len, english_texts))
-    print(
-        f"Stage 1/2: continuing English learning on {len(english_x)} windows "
-        f"from {len(english_texts)} clean passages ({english_characters:,} "
-        f"characters) for {english_epochs} epochs."
-    )
-    model.compile(
-        optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=2e-6,
-            weight_decay=1e-5,
-            clipnorm=0.5,
-        ),
-        loss=MaskedCausalLoss(config.pad_id),
-    )
-    english_history = model.fit(
-        english_x,
-        english_y,
-        batch_size=batch_size,
-        epochs=english_epochs,
-        shuffle=True,
-        verbose=2,
-    )
+    if english_epochs > 0:
+        print(
+            f"Stage 1/2: continuing English learning on {len(english_x)} windows "
+            f"from {len(english_texts)} clean passages ({english_characters:,} "
+            f"characters) for {english_epochs} epochs."
+        )
+        model.compile(
+            optimizer=tf.keras.optimizers.AdamW(
+                learning_rate=2e-6,
+                weight_decay=1e-5,
+                clipnorm=0.5,
+            ),
+            loss=MaskedCausalLoss(config.pad_id),
+        )
+        english_history = model.fit(
+            english_x,
+            english_y,
+            batch_size=batch_size,
+            epochs=english_epochs,
+            shuffle=True,
+            verbose=2,
+        )
+    else:
+        print("Stage 1/2 skipped: English-literature continuation is disabled for this Ori-focused run.")
 
-    # Keep equal-sized language replay in the Ori-specific stage so the extra
-    # supervised examples do not erase the broader English continuation.
+    # English replay is optional. An Ori-focused run uses only supervised Ori
+    # examples plus balanced Ori replay, avoiding unrelated literary text.
     english_replay_count = min(len(ori_x), len(english_x))
-    english_indices = random.Random(seed + 1).sample(
-        range(len(english_x)), english_replay_count
-    )
-    train_x = np.concatenate([ori_x, english_x[english_indices]], axis=0)
-    train_y = np.concatenate([ori_y, english_y[english_indices]], axis=0)
+    if english_replay_count:
+        english_indices = random.Random(seed + 1).sample(
+            range(len(english_x)), english_replay_count
+        )
+        train_x = np.concatenate([ori_x, english_x[english_indices]], axis=0)
+        train_y = np.concatenate([ori_y, english_y[english_indices]], axis=0)
+    else:
+        train_x, train_y = ori_x, ori_y
 
     print(
         f"Stage 2/2: Ori-specific learning on {len(ori_x)} supervised/replay "
@@ -393,6 +404,29 @@ def train_small(
     )
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     candidate_generation = generation_quality(model, tokenizer, language_eval_rows)
+    greeting_eval_rows = [
+        row for row in language_eval_rows
+        if row.get("evaluation_group") == "greeting"
+    ]
+    if greeting_eval_rows:
+        # Evaluate the original and candidate checkpoints on exactly the same
+        # focused greeting prompts, using independent model instances.
+        baseline_greeting_model = OriLanguageModel(
+            config, name="ori_greeting_baseline"
+        )
+        baseline_greeting_model(tf.zeros(
+            (1, min(2, config.context_length)), dtype=tf.int32
+        ))
+        baseline_greeting_model.load_weights(required[2])
+        baseline_greeting_generation = generation_quality(
+            baseline_greeting_model, tokenizer, greeting_eval_rows
+        )
+        candidate_greeting_generation = generation_quality(
+            model, tokenizer, greeting_eval_rows
+        )
+    else:
+        baseline_greeting_generation = None
+        candidate_greeting_generation = None
     # The optional mentor only reviews weak candidate answers for the report.
     # Its feedback never enters training tensors or the checkpoint acceptance gate.
     mentor_review = review_candidate_outputs(candidate_generation["details"])
@@ -415,12 +449,19 @@ def train_small(
         "started_from_existing_weights": True,
         "tokenizer_rebuilt": False,
         "english_source": "Standard Ebooks public-domain editions; CC0 contribution metadata verified",
+        "english_continuation_enabled": english_epochs > 0,
         "english_passages": len(english_texts),
         "english_characters": english_characters,
         "english_training_windows": int(len(english_x)),
-        "english_epochs_completed": len(english_history.history.get("loss", [])),
-        "english_final_training_loss": float(english_history.history["loss"][-1]),
-        "english_learning_rate": 2e-6,
+        "english_epochs_completed": (
+            len(english_history.history.get("loss", []))
+            if english_history is not None else 0
+        ),
+        "english_final_training_loss": (
+            float(english_history.history["loss"][-1])
+            if english_history is not None else None
+        ),
+        "english_learning_rate": 2e-6 if english_epochs > 0 else None,
         "new_examples_before_leakage_filter": len(raw_new_texts),
         "new_examples": len(new_texts),
         "replay_examples_before_leakage_filter": len(raw_old_texts),
@@ -435,7 +476,7 @@ def train_small(
         "sequence_length": context,
         "ori_epochs_completed": len(history.history.get("loss", [])),
         "epochs_completed": (
-            len(english_history.history.get("loss", []))
+            (len(english_history.history.get("loss", [])) if english_history is not None else 0)
             + len(history.history.get("loss", []))
         ),
         "evaluation_scope": {
@@ -447,6 +488,9 @@ def train_small(
         "candidate_eval_loss": candidate_loss,
         "baseline_generation_quality": baseline_generation,
         "candidate_generation_quality": candidate_generation,
+        "greeting_evaluation_examples": len(greeting_eval_rows),
+        "baseline_greeting_generation_quality": baseline_greeting_generation,
+        "candidate_greeting_generation_quality": candidate_greeting_generation,
         "mentor_review": mentor_review,
         "mentor_feedback_affects_checkpoint_acceptance": False,
         "generation_evaluation": {
@@ -595,10 +639,14 @@ def main() -> None:
         raise ValueError("Ori Core continuation is limited to 1-2 epochs.")
     if not args.skip_small and not 1 <= args.small_epochs <= 4:
         raise ValueError("Ori Small continuation is limited to 1-4 epochs.")
-    if not args.skip_small and not 1 <= args.small_english_epochs <= 4:
-        raise ValueError("English continuation is limited to 1-4 epochs.")
-    if not args.skip_small and not 50_000 <= args.small_english_max_chars <= 1_000_000:
-        raise ValueError("English continuation corpus must be between 50,000 and 1,000,000 characters.")
+    if not args.skip_small and not 0 <= args.small_english_epochs <= 4:
+        raise ValueError("English continuation must be disabled (0) or limited to 1-4 epochs.")
+    if (
+        not args.skip_small
+        and args.small_english_epochs > 0
+        and not 50_000 <= args.small_english_max_chars <= 1_000_000
+    ):
+        raise ValueError("Enabled English continuation corpus must be between 50,000 and 1,000,000 characters.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
 
