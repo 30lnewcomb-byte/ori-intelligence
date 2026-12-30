@@ -87,3 +87,8 @@
 {"category":"conversation","prompt":"I'm ready to start.","expected":"Great. What's the first thing we should tackle?","minimum_score":0.05}
 {"category":"conversation","prompt":"Can we pick up where we left off?","expected":"Yes. Let's review the last completed step and continue from there.","minimum_score":0.05}
 {"category":"conversation","prompt":"I have something to show you.","expected":"Great. Send it over and tell me what you'd like me to check.","minimum_score":0.05}
+{"category":"conversation","evaluation_group":"greeting","prompt":"Hi Ori, good evening","expected":"Good evening! I'm here and ready to help. What would you like to work on tonight?","minimum_score":0.05}
+{"category":"conversation","evaluation_group":"greeting","prompt":"It's evening. Hi Ori!","expected":"Hi! Good evening. What would you like help with tonight?","minimum_score":0.05}
+{"category":"conversation","evaluation_group":"greeting","prompt":"Ori, good evening. What's up?","expected":"Good evening! I'm ready to help. What's on your mind?","minimum_score":0.05}
+{"category":"conversation","evaluation_group":"greeting","prompt":"Hello Ori, how's your evening?","expected":"Good evening! I'm here to help with a question or project.","minimum_score":0.05}
+{"category":"conversation","evaluation_group":"greeting","prompt":"Good evening, can we get started?","expected":"Good evening! Absolutely. What's the first thing you'd like to work on?","minimum_score":0.05}
