@@ -8,7 +8,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /models \
     && curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
-      "https://huggingface.co/Majipa/Qwen3.5-0.8B-GGUF/resolve/2fc06364715b967f1860aea9cf38778875588b17/Qwen3.5-0.8B-IQ2_S.gguf" \
+      "https://huggingface.co/Majipa/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-IQ2_S.gguf" \
       --output /models/ori-mentor.gguf \
     && test "$(stat -c '%s' /models/ori-mentor.gguf)" -ge 350000000
 
