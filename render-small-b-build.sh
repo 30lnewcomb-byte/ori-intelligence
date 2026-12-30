@@ -117,11 +117,14 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
     CANDIDATE_DIR="$TRAIN_ROOT/candidate"
     SUMMARY_PATH="$TRAIN_ROOT/summary.json"
 
-    cat tensorflow_core/data/ori_small_incremental.jsonl > "$SMALL_TRAINING_DATA"
-    cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "$SMALL_TRAINING_DATA"
-    cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "$SMALL_TRAINING_DATA"
+    # Prompt filtering keeps the first canonical prompt, so put the most
+    # specialized and recently curated answers first. This preserves the
+    # dedicated greeting examples and latest curated responses on collisions.
+    cat tensorflow_core/data/ori_small_greeting_training.jsonl > "$SMALL_TRAINING_DATA"
     cat tensorflow_core/data/ori_small_curated_v4.jsonl >> "$SMALL_TRAINING_DATA"
-    cat tensorflow_core/data/ori_small_greeting_training.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_incremental.jsonl >> "$SMALL_TRAINING_DATA"
 
     echo "Starting isolated Ori Small B continuation from its own five-layer checkpoint..."
     python tensorflow_core/fine_tune_small_b.py \
