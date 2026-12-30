@@ -86,6 +86,12 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertIn("english_epochs=0", source)
         self.assertIn("validate_base_checkpoint(base_dir)", source)
 
+    def test_main_build_preserves_small_checkpoint_after_rejection(self):
+        build = Path("render-build.sh").read_text(encoding="utf-8")
+        self.assertIn('small = report.get("small")', build)
+        self.assertIn('if [[ "${SMALL_ACCEPTED}" == "true" ]]', build)
+        self.assertIn("preserving the existing checkpoint unchanged", build)
+
 
 if __name__ == "__main__":
     unittest.main()

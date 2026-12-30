@@ -199,14 +199,16 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json" \
       "${FINE_TUNE_EXTRA_ARGS[@]}"
 
-    if [[ "${ORI_FINE_TUNE_CORE_ONLY:-false}" != "true" ]]; then
-      if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
-            || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
-            || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
-        echo "ERROR: Ori Small fine-tuning did not produce a complete candidate artifact set."
-        exit 1
-      fi
-    fi
+    SMALL_ACCEPTED="$(SUMMARY_PATH="${CANDIDATE_ROOT}/fine-tune-summary.json" python - <<'PY'
+import json
+import os
+from pathlib import Path
+
+report = json.loads(Path(os.environ["SUMMARY_PATH"]).read_text(encoding="utf-8"))
+small = report.get("small")
+print("true" if isinstance(small, dict) and small.get("accepted") is True else "false")
+PY
+)"
 
     echo "Installing accepted candidates and preserving all skipped model checkpoints..."
     if [[ -f "${CANDIDATE_ROOT}/models/ori_core.keras" ]]; then
@@ -215,8 +217,19 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       echo "Ori Core was intentionally left unchanged."
     fi
     if [[ "${ORI_FINE_TUNE_CORE_ONLY:-false}" != "true" ]]; then
-      rm -rf "${LM_DIR}"
-      cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
+      if [[ "${SMALL_ACCEPTED}" == "true" ]]; then
+        if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
+              || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
+              || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
+          echo "ERROR: Accepted Ori Small candidate is missing required artifacts."
+          exit 1
+        fi
+        rm -rf "${LM_DIR}"
+        cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
+        echo "Ori Small candidate passed all quality gates and was promoted."
+      else
+        echo "Ori Small candidate failed quality gates; preserving the existing checkpoint unchanged."
+      fi
     else
       echo "Ori Small was intentionally left unchanged."
     fi
