@@ -612,6 +612,11 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
             os.getenv("ORI_SMALL_B_URL", "").strip()
             and os.getenv("ORI_SMALL_B_API_KEY", "").strip()
         ),
+        "small_b_mentor_configured": bool(
+            env_flag("ORI_SMALL_B_MENTOR_ENABLED", False)
+            and os.getenv("ORI_SMALL_B_URL", "").strip()
+            and os.getenv("ORI_SMALL_B_API_KEY", "").strip()
+        ),
     }
 
 
