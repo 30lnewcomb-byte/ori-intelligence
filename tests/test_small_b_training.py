@@ -75,6 +75,9 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertIn("ori_small_incremental.jsonl", build)
         self.assertIn("ori_small_curated_v4.jsonl", build)
         self.assertIn("ori_small_greeting_training.jsonl", build)
+        self.assertIn("ori_small_b_mentor_training.jsonl", build)
+        self.assertIn("ori_small_b_mentor_eval.jsonl", build)
+        self.assertIn('SMALL_B_EVALUATION_DATA="$TRAIN_ROOT/ori-small-b-evaluation.jsonl"', build)
         self.assertIn('CACHE_DIR="${CACHE_ROOT}/ori-small-b-v1"', build)
         self.assertIn('MODEL_DIR="artifacts/ori-small-b"', build)
         self.assertIn('if [[ "$ACCEPTED" == "true" ]]', build)
@@ -83,6 +86,7 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
     def test_small_b_build_prioritizes_greetings_then_newest_curated_answers(self):
         build = Path("render-small-b-build.sh").read_text(encoding="utf-8")
         sources = [
+            "ori_small_b_mentor_training.jsonl",
             "ori_small_greeting_training.jsonl",
             "ori_small_curated_v4.jsonl",
             "ori_small_curated_v3.jsonl",
@@ -97,12 +101,29 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertIn('"small_a_checkpoint_modified": False', source)
         self.assertIn("english_epochs=0", source)
         self.assertIn("validate_base_checkpoint(base_dir)", source)
+        self.assertIn("require_mentor_improvement=True", source)
 
     def test_main_build_preserves_small_checkpoint_after_rejection(self):
         build = Path("render-build.sh").read_text(encoding="utf-8")
         self.assertIn('small = report.get("small")', build)
         self.assertIn('if [[ "${SMALL_ACCEPTED}" == "true" ]]', build)
         self.assertIn("preserving the existing checkpoint unchanged", build)
+
+    def test_small_b_mentor_dataset_is_unique_and_held_out(self):
+        import json
+        mentor_training_path = Path("tensorflow_core/data/ori_small_b_mentor_training.jsonl")
+        mentor_eval_path = Path("tensorflow_core/data/ori_small_b_mentor_eval.jsonl")
+        training = [json.loads(line) for line in mentor_training_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        evaluation = [json.loads(line) for line in mentor_eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        training_prompts = {row["input"].casefold().strip() for row in training}
+        evaluation_prompts = {row["prompt"].casefold().strip() for row in evaluation}
+        self.assertGreaterEqual(len(training), 20)
+        self.assertGreaterEqual(len(evaluation), 8)
+        self.assertEqual(len(training), len(training_prompts))
+        self.assertEqual(len(evaluation), len(evaluation_prompts))
+        self.assertFalse(training_prompts.intersection(evaluation_prompts))
+        self.assertTrue(all(row.get("category") == "mentor_review" for row in training))
+        self.assertTrue(all(row.get("evaluation_group") == "mentor" for row in evaluation))
 
 
 if __name__ == "__main__":
