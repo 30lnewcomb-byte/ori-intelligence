@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from typing import Any
 
 
 def normalize_prompt_key(value: str) -> str:
-    return " ".join(value.split()).casefold()
+    """Canonicalize a prompt so punctuation/case variants cannot leak into evaluation."""
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    normalized = normalized.replace("’", "'").replace("'", "")
+    return " ".join(re.findall(r"[^\W_]+", normalized, flags=re.UNICODE))
 
 
 def extract_small_prompt(text: str) -> str | None:

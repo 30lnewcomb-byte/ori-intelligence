@@ -3,6 +3,7 @@ import unittest
 from tensorflow_core.training_data_utils import (
     balanced_replay_count,
     filter_small_prompt_sets,
+    normalize_prompt_key,
     validate_small_learning_rate,
 )
 
@@ -31,6 +32,29 @@ class SmallPromptLeakageTests(unittest.TestCase):
         self.assertEqual(stats["new_examples_removed_for_duplicate_prompt"], 1)
         self.assertEqual(stats["replay_examples_removed_for_eval_overlap"], 1)
         self.assertEqual(stats["replay_examples_removed_for_duplicate_prompt"], 1)
+
+    def test_filters_held_out_prompts_with_punctuation_variants(self):
+        new = [
+            "User: Hey Ori Ori: Hello! What can I help with?",
+            "User: Hi Ori, good morning Ori: Good morning! What are we working on?",
+        ]
+        replay = [
+            "User: Hey, Ori! Ori: Hello! What can I help with?",
+        ]
+        evaluation = [{"prompt": "  HEY,   ORI! "}]
+
+        filtered_new, filtered_replay, stats = filter_small_prompt_sets(
+            new, replay, evaluation
+        )
+
+        self.assertEqual(filtered_new, [new[1]])
+        self.assertEqual(filtered_replay, [])
+        self.assertEqual(stats["new_examples_removed_for_eval_overlap"], 1)
+        self.assertEqual(stats["replay_examples_removed_for_eval_overlap"], 1)
+
+    def test_normalizes_unicode_and_apostrophe_variants(self):
+        self.assertEqual(normalize_prompt_key("  HEY, Ori!  "), "hey ori")
+        self.assertEqual(normalize_prompt_key("What’s   up?"), "whats up")
 
 
 class SmallLearningRateTests(unittest.TestCase):
