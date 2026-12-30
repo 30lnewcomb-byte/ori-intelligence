@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, replace
+import hashlib
 import json
+import re
 import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +23,15 @@ try:
     from ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
+    from candidate_acceptance import candidate_improves_eval_loss, example_overlaps
+    from training_data_utils import generation_quality_improved
 except ModuleNotFoundError:
     # Package import from the repository root (used by the regression tests).
     from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenizer
     from tensorflow_core.cad_training_data import cad_examples, cad_eval_examples, cad_task_prefix
     from tensorflow_core.cad_decoding import CAD_DECODE_SCHEDULE, generate_cad_candidates
+    from tensorflow_core.candidate_acceptance import candidate_improves_eval_loss, example_overlaps
+    from tensorflow_core.training_data_utils import generation_quality_improved
 
 
 class MaskedCausalLoss(tf.keras.losses.Loss):
@@ -131,7 +138,7 @@ def coding_eval_examples() -> list[tuple[str, str]]:
         ("Write a JavaScript function that safely reads a nested property with a fallback.", 'function getCity(user) {\n  return user?.address?.city ?? "Unknown";\n}'),
         ("Write a Python function that streams a large text file line by line.", 'def nonempty_lines(path):\n    with open(path, "r", encoding="utf-8") as file:\n        for line in file:\n            if line.strip():\n                yield line.rstrip("\\n")'),
         ("Write a TypeScript generic type for a paginated list.", 'type Page<T> = { items: T[]; total: number; nextCursor?: string };'),
-        ("Write JavaScript that runs two promises concurrently and returns both results.", 'async function loadBoth(first, second) {\n  return Promise.all([first(), second()]);\n}'),
+        ("Write a JavaScript function that groups records by category while preserving their original order.", 'function groupByCategory(records) {\n  return records.reduce((groups, record) => {\n    const key = record.category ?? "uncategorized";\n    (groups[key] ??= []).push(record);\n    return groups;\n  }, {});\n}'),
         ("Write SQL that returns customers even when they have no orders.", 'SELECT customers.id, orders.id AS order_id\nFROM customers\nLEFT JOIN orders ON orders.customer_id = customers.id;'),
         ("Write CSS that adds a visible focus style for keyboard users.", ':focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }'),
         ("Write a Python function that checks a value is a non-empty list.", 'def is_nonempty_list(value):\n    return isinstance(value, list) and len(value) > 0'),
@@ -343,6 +350,80 @@ def expand_worker_context(
     return expanded, worker_config
 
 
+def _complete_worker_checkpoint(root: Path) -> bool:
+    return all(
+        (root / filename).is_file()
+        for filename in ("config.json", "ori_tokenizer.model", "model.weights.h5")
+    )
+
+
+def _evaluate_coding_generation(
+    model: OriLanguageModel,
+    tokenizer: OriTokenizer,
+    eval_pairs: list[tuple[str, str]],
+) -> dict:
+    """Compare worker outputs with held-out references using runtime decoding settings."""
+    tf.random.set_seed(43)
+    scores: list[float] = []
+    usable_count = 0
+    details: list[dict] = []
+    for prompt, expected in eval_pairs:
+        generated, finish_reason = model.generate(
+            tokenizer,
+            f"User: {prompt.strip()} Ori:",
+            max_new_tokens=160,
+            temperature=0.15,
+            top_k=8,
+            repetition_penalty=1.08,
+        )
+        output_words = re.findall(r"[a-z0-9_]+", generated.casefold())
+        expected_words = re.findall(r"[a-z0-9_]+", expected.casefold())
+        from collections import Counter as WordCounter
+        output_counts = WordCounter(output_words)
+        expected_counts = WordCounter(expected_words)
+        overlap = sum((output_counts & expected_counts).values())
+        precision = overlap / max(len(output_words), 1)
+        recall = overlap / max(len(expected_words), 1)
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if precision + recall else 0.0
+        )
+        alpha_ratio = (
+            sum(character.isalpha() for character in generated)
+            / max(len(generated), 1)
+        )
+        unique_ratio = len(set(output_words)) / max(len(output_words), 1)
+        usable = (
+            len(output_words) >= 3
+            and alpha_ratio >= 0.45
+            and unique_ratio >= 0.35
+        )
+        usable_count += int(usable)
+        scores.append(f1)
+        details.append({
+            "prompt": prompt,
+            "expected": expected[:500],
+            "generated": generated[:500],
+            "word_f1": f1,
+            "usable": usable,
+            "finish_reason": finish_reason,
+        })
+    count = len(details)
+    return {
+        "examples": count,
+        "mean_word_f1": sum(scores) / max(count, 1),
+        "usable_rate": usable_count / max(count, 1),
+        "details": details,
+        "decoding": {
+            "max_new_tokens": 160,
+            "temperature": 0.15,
+            "top_k": 8,
+            "repetition_penalty": 1.08,
+            "seed": 43,
+        },
+    }
+
+
 def train_worker(
     worker_id: str,
     pairs: list[tuple[str, str]],
@@ -352,60 +433,84 @@ def train_worker(
     epochs: int,
     learning_rate: float = 1e-5,
     eval_pairs: list[tuple[str, str]] | None = None,
-) -> None:
-    """Fine-tune an isolated worker from the already-trained Ori Small checkpoint.
+) -> dict:
+    """Continue a specialist safely and promote only a measurable improvement.
 
-    A specialist is never initialized from random weights: it inherits the
-    base model's tokenizer, architecture, and learned language weights before
-    task-specific training begins.
+    Existing specialist weights take precedence as the starting checkpoint.
+    A new specialist bootstraps from Ori Small. All work happens in a temporary
+    candidate directory; rejected candidates never overwrite working artifacts.
     """
-    config_path = base_model_dir / "config.json"
-    tokenizer_path = base_model_dir / "ori_tokenizer.model"
-    weights_path = base_model_dir / "model.weights.h5"
-    missing = [
-        str(path)
-        for path in (config_path, tokenizer_path, weights_path)
-        if not path.is_file()
+    small_required = [
+        base_model_dir / "config.json",
+        base_model_dir / "ori_tokenizer.model",
+        base_model_dir / "model.weights.h5",
     ]
+    missing = [str(path) for path in small_required if not path.is_file()]
     if missing:
         raise FileNotFoundError(
             "A complete pretrained Ori Small checkpoint is required for "
-            "specialist fine-tuning: " + ", ".join(missing)
+            "specialist training: " + ", ".join(missing)
         )
+    if not eval_pairs:
+        raise ValueError(f"{worker_id} training requires an independent held-out evaluation set.")
+
+    overlaps = example_overlaps(pairs, eval_pairs)
+    if overlaps["prompts"] or overlaps["targets"]:
+        raise ValueError(
+            f"{worker_id} training/evaluation leakage detected: "
+            f"{len(overlaps['prompts'])} prompt overlaps, "
+            f"{len(overlaps['targets'])} target overlaps."
+        )
+
+    existing_specialist = _complete_worker_checkpoint(output)
+    source_model_dir = output if existing_specialist else base_model_dir
+    config_path = source_model_dir / "config.json"
+    tokenizer_path = source_model_dir / "ori_tokenizer.model"
+    weights_path = source_model_dir / "model.weights.h5"
+
+    # Specialists reuse Ori Small's exact tokenizer. Refuse to continue a
+    # checkpoint whose tokenizer has drifted from the current base model.
+    base_tokenizer_bytes = (base_model_dir / "ori_tokenizer.model").read_bytes()
+    specialist_tokenizer_bytes = tokenizer_path.read_bytes()
+    if hashlib.sha256(base_tokenizer_bytes).digest() != hashlib.sha256(specialist_tokenizer_bytes).digest():
+        raise ValueError(f"{worker_id} tokenizer does not match the current Ori Small tokenizer.")
 
     config = OriLMConfig(**json.loads(config_path.read_text(encoding="utf-8")))
     tokenizer = OriTokenizer.load(tokenizer_path)
     if config.vocab_size != tokenizer.vocab_size:
-        raise ValueError("Ori Small config and tokenizer vocabulary sizes do not match.")
+        raise ValueError(f"{worker_id} config and tokenizer vocabulary sizes do not match.")
 
-    output.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tokenizer_path, output / "ori_tokenizer.model")
-
-    # Load the original Ori Small checkpoint first. The 3D worker then receives
-    # an expanded position table without reinitializing any pretrained weights.
+    base_config = OriLMConfig(**json.loads(
+        (base_model_dir / "config.json").read_text(encoding="utf-8")
+    ))
     base_model = OriLanguageModel(config, name=f"{worker_id}_base_language_model")
     base_model(tf.zeros((1, min(2, config.context_length)), dtype=tf.int32))
     base_model.load_weights(weights_path)
-    model, config = expand_worker_context(
-        base_model, config, worker_id=worker_id
-    )
-    (output / "config.json").write_text(
-        json.dumps(asdict(config), indent=2),
-        encoding="utf-8",
-    )
+
+    if existing_specialist:
+        model = base_model
+        source_kind = "existing-specialist-checkpoint"
+    else:
+        model, config = expand_worker_context(
+            base_model, config, worker_id=worker_id
+        )
+        source_kind = "ori-small-bootstrap"
 
     prefix_builder = cad_task_prefix if worker_id == "ori-3d" else None
     x, y = make_arrays(pairs, tokenizer, config.context_length, prefix_builder)
-    validation_data = None
-    validation_group_count = 0
+    eval_x, eval_y = make_arrays(
+        eval_pairs, tokenizer, config.context_length, prefix_builder
+    )
+
     target_groups: dict[str, list[int]] = {}
     for index, (_, target) in enumerate(pairs):
         normalized_target = " ".join(target.split())
         target_groups.setdefault(normalized_target, []).append(index)
 
+    validation_data = None
+    validation_group_count = 0
     # Keep paraphrases of the same exact target together. A row-wise random
-    # split can leak identical geometry into train and validation and produce
-    # falsely reassuring validation loss.
+    # split can leak identical outputs into validation and inflate quality.
     if len(x) >= 10 and len(target_groups) >= 2:
         rng = np.random.default_rng(43)
         group_keys = list(target_groups)
@@ -437,11 +542,17 @@ def train_worker(
         ),
         loss=MaskedCausalLoss(config.pad_id),
     )
+    baseline_eval_loss = float(model.evaluate(eval_x, eval_y, verbose=0))
+    baseline_generation = (
+        _evaluate_coding_generation(model, tokenizer, eval_pairs)
+        if worker_id == "ori-coder" else None
+    )
+
     callbacks = [
         tf.keras.callbacks.EarlyStopping(
             monitor="val_loss", patience=2, restore_best_weights=True
         )
-    ]
+    ] if validation_data is not None else []
     training_batch_size = 4 if worker_id == "ori-3d" else 8
     history = model.fit(
         x,
@@ -453,26 +564,29 @@ def train_worker(
         validation_data=validation_data,
         callbacks=callbacks,
     )
-    evaluation = None
-    if eval_pairs:
-        eval_x, eval_y = make_arrays(eval_pairs, tokenizer, config.context_length, prefix_builder)
-        evaluation = float(model.evaluate(eval_x, eval_y, verbose=0))
+    candidate_eval_loss = float(model.evaluate(eval_x, eval_y, verbose=0))
+    eval_loss_improved = candidate_improves_eval_loss(
+        candidate_eval_loss, baseline_eval_loss
+    )
+
+    candidate_generation = None
+    generation_improved = None
+    if worker_id == "ori-coder":
+        candidate_generation = _evaluate_coding_generation(
+            model, tokenizer, eval_pairs
+        )
+        generation_improved = generation_quality_improved(
+            baseline_generation, candidate_generation
+        )
 
     cad_quality = None
     if worker_id == "ori-3d":
-        if not eval_pairs:
-            raise RuntimeError("Ori 3D bootstrap requires held-out geometry prompts.")
         cad_quality = evaluate_cad_generation(model, tokenizer, eval_pairs)
         print(
             "Ori 3D reference-matching solid generation: "
             f"{cad_quality['valid_plans']}/{cad_quality['examples']} "
             f"({cad_quality['pass_rate']:.1%})",
             flush=True,
-        )
-        report_path = output / "cad_quality_report.json"
-        report_path.write_text(
-            json.dumps(cad_quality, indent=2, ensure_ascii=False),
-            encoding="utf-8",
         )
         print("Ori 3D held-out diagnostics:", flush=True)
         for item in cad_quality["details"]:
@@ -485,22 +599,32 @@ def train_worker(
                 "error": item["error"],
                 "generated_preview": item["generated_preview"],
             }, ensure_ascii=False), flush=True)
-        if cad_quality["pass_rate"] < 0.70:
-            raise RuntimeError(
-                "Ori 3D quality gate failed: fewer than 70% of held-out prompts "
-                "produced exact, compiler-valid, closed, non-zero-volume reference geometry. "
-                "No worker weights were promoted."
-            )
+
+    # Loss must improve for both specialists. Coder also needs a meaningful
+    # generation-quality gain; 3D must retain the exact, compiler-valid solid
+    # gate. An evaluation score alone can never promote a weak CAD worker.
+    if worker_id == "ori-coder":
+        accepted = eval_loss_improved and bool(generation_improved)
+    elif worker_id == "ori-3d":
+        accepted = (
+            eval_loss_improved
+            and cad_quality is not None
+            and cad_quality["pass_rate"] >= 0.70
+        )
+    else:
+        raise ValueError(f"Unknown specialist worker: {worker_id}")
 
     summary = {
         "worker": worker_id,
+        "source_checkpoint": source_kind,
+        "continued_existing_specialist": existing_specialist,
         "initialized_from_pretrained_ori_small": True,
         "context_length": config.context_length,
         "context_expanded_for_long_cad_targets": (
-            worker_id == "ori-3d" and config.context_length > 256
+            worker_id == "ori-3d" and config.context_length > base_config.context_length
         ),
         "training_batch_size": training_batch_size,
-        "base_model_dir": str(base_model_dir),
+        "base_model_dir": str(source_model_dir),
         "training_examples": len(pairs),
         "epochs_requested": epochs,
         "epochs_completed": len(history.history["loss"]),
@@ -513,25 +637,108 @@ def train_worker(
             float(history.history["val_loss"][-1])
             if "val_loss" in history.history else None
         ),
-        "held_out_eval_examples": len(eval_pairs or []),
-        "held_out_eval_loss": evaluation,
-        "evaluation_is_diagnostic_not_a_promotion_gate": worker_id != "ori-3d",
+        "held_out_eval_examples": len(eval_pairs),
+        "baseline_held_out_eval_loss": baseline_eval_loss,
+        "candidate_held_out_eval_loss": candidate_eval_loss,
+        "held_out_eval_loss_improved": bool(eval_loss_improved),
+        "training_evaluation_overlap": overlaps,
+        "accepted": bool(accepted),
+        "previous_checkpoint_preserved_on_rejection": True,
     }
+    if baseline_generation is not None:
+        summary["baseline_generation_quality"] = baseline_generation
+        summary["candidate_generation_quality"] = candidate_generation
+        summary["generation_quality_improved"] = bool(generation_improved)
     if cad_quality is not None:
         summary["compiler_valid_generation"] = cad_quality
-        summary["quality_gate_passed"] = True
+        summary["exact_geometry_gate_passed"] = cad_quality["pass_rate"] >= 0.70
 
-    (output / "training_summary.json").write_text(
-        json.dumps(summary, indent=2),
-        encoding="utf-8",
-    )
-    model.save_weights(output / "model.weights.h5")
-    print(f"{worker_id} saved: {len(pairs)} examples -> {output}", flush=True)
-    if eval_pairs:
-        print(
-            f"{worker_id} held-out evaluation: examples={len(eval_pairs)} loss={evaluation:.6f}",
-            flush=True,
+    log_metrics = {
+        "worker": worker_id,
+        "source_checkpoint": source_kind,
+        "baseline_held_out_eval_loss": baseline_eval_loss,
+        "candidate_held_out_eval_loss": candidate_eval_loss,
+        "held_out_eval_loss_improved": bool(eval_loss_improved),
+        "accepted": bool(accepted),
+    }
+    if candidate_generation is not None:
+        log_metrics["baseline_generation_mean_word_f1"] = baseline_generation["mean_word_f1"]
+        log_metrics["candidate_generation_mean_word_f1"] = candidate_generation["mean_word_f1"]
+        log_metrics["candidate_usable_rate"] = candidate_generation["usable_rate"]
+        log_metrics["generation_quality_improved"] = bool(generation_improved)
+    if cad_quality is not None:
+        log_metrics["exact_geometry_pass_rate"] = cad_quality["pass_rate"]
+        log_metrics["exact_geometry_valid_plans"] = cad_quality["valid_plans"]
+        log_metrics["exact_geometry_examples"] = cad_quality["examples"]
+    print("ORI_SPECIALIST_CANDIDATE " + json.dumps(log_metrics), flush=True)
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix=f"{worker_id}.candidate.",
+        dir=str(output.parent),
+    ) as temporary_root:
+        candidate_dir = Path(temporary_root)
+        shutil.copy2(tokenizer_path, candidate_dir / "ori_tokenizer.model")
+        (candidate_dir / "config.json").write_text(
+            json.dumps(asdict(config), indent=2), encoding="utf-8"
         )
+        summary["candidate_accepted"] = bool(accepted)
+        (candidate_dir / "training_summary.json").write_text(
+            json.dumps(summary, indent=2), encoding="utf-8"
+        )
+        (candidate_dir / ("cad_quality_report.json" if cad_quality else "coding_quality_report.json")).write_text(
+            json.dumps(
+                cad_quality if cad_quality is not None else {
+                    "baseline": baseline_generation,
+                    "candidate": candidate_generation,
+                    "held_out_eval_loss_improved": eval_loss_improved,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        if not accepted:
+            print(
+                f"{worker_id} candidate rejected; "
+                f"existing_checkpoint_preserved={existing_specialist}.",
+                flush=True,
+            )
+            if existing_specialist:
+                return summary
+            raise RuntimeError(
+                f"{worker_id} first bootstrap failed its held-out promotion gate; "
+                "no specialist checkpoint was promoted."
+            )
+
+        model.save_weights(candidate_dir / "model.weights.h5")
+        backup = output.with_name(output.name + ".previous")
+        if backup.exists():
+            shutil.rmtree(backup)
+        if output.exists():
+            output.rename(backup)
+        try:
+            candidate_copy = output.with_name(output.name + ".candidate")
+            if candidate_copy.exists():
+                shutil.rmtree(candidate_copy)
+            shutil.copytree(candidate_dir, candidate_copy)
+            candidate_copy.rename(output)
+        except Exception:
+            if output.exists():
+                shutil.rmtree(output)
+            if backup.exists():
+                backup.rename(output)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup)
+
+    print(
+        f"{worker_id} candidate accepted: {len(pairs)} training examples, "
+        f"held-out loss {baseline_eval_loss:.6f} -> {candidate_eval_loss:.6f}.",
+        flush=True,
+    )
+    return summary
 
 
 def main() -> None:

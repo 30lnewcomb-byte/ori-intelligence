@@ -55,8 +55,8 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("generated_preview", trainer)
         self.assertIn("cad_quality_report.json", trainer)
         self.assertIn("matches_reference_geometry", trainer)
-        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
-        self.assertIn("No worker weights were promoted", trainer)
+        self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
+        self.assertIn("previous_checkpoint_preserved_on_rejection", trainer)
 
     def test_specialists_start_from_pretrained_ori_small_checkpoint(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -79,7 +79,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("(0.30, 12)", decoder)
         self.assertIn("generate_cad_candidates(", trainer)
         self.assertIn("generate_cad_candidates(", workers)
-        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
+        self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
 
     def test_3d_evaluation_emits_per_prompt_progress(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -148,6 +148,52 @@ class SpecialistCadDataTests(unittest.TestCase):
                 plan = json.loads(target)
                 validate_cad_plan(plan)
                 validate_cad_solid_plan(plan)
+
+
+
+    def test_coder_eval_targets_do_not_overlap_training_targets(self):
+        import ast
+
+        trainer_path = ROOT / "tensorflow_core" / "train_specialists.py"
+        tree = ast.parse(trainer_path.read_text(encoding="utf-8"))
+        functions = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+        training_function = functions["coding_examples"]
+        evaluation_function = functions["coding_eval_examples"]
+
+        training_target_literals = {
+            node.value
+            for node in ast.walk(training_function)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+        evaluation_return = next(
+            node for node in evaluation_function.body
+            if isinstance(node, ast.Return)
+        )
+        evaluation_pairs = ast.literal_eval(evaluation_return.value)
+        evaluation_targets = {target for _, target in evaluation_pairs}
+
+        self.assertFalse(training_target_literals.intersection(evaluation_targets))
+
+    def test_specialists_require_held_out_quality_improvement_before_promotion(self):
+        trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
+        self.assertIn("candidate_improves_eval_loss", trainer)
+        self.assertIn("generation_quality_improved", trainer)
+        self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
+        self.assertIn("previous_checkpoint_preserved_on_rejection", trainer)
+        self.assertIn("candidate_dir", trainer)
+        self.assertIn("candidate_eval_loss", trainer)
+
+    def test_failed_3d_training_keeps_previous_cached_worker(self):
+        build_script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
+        self.assertNotIn("rm -rf artifacts/ori-3d", build_script)
+        self.assertIn(
+            "Leaving any previously cached Ori 3D checkpoint untouched after rejection.",
+            build_script,
+        )
 
 
 if __name__ == "__main__":
