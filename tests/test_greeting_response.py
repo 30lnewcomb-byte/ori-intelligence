@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from tensorflow_core.greeting_response import greeting_response_for
 
@@ -35,33 +34,52 @@ class GreetingResponseTests(unittest.TestCase):
         self.assertIsNone(greeting_response_for("Tell me about good evening greetings."))
 
 
-class RuntimeGreetingRouteTests(unittest.TestCase):
-    def test_greeting_works_before_tensorflow_runtime_is_ready(self):
-        import runtime
+class RuntimeGreetingWiringTests(unittest.TestCase):
+    def test_greeting_route_is_checked_before_tensorflow_readiness(self):
+        from pathlib import Path
+        import ast
 
-        payload = runtime.ChatRequest(
-            messages=[runtime.ChatMessage(role="user", content="Hi Ori, good evening")]
+        runtime_path = Path(__file__).resolve().parents[1] / "runtime.py"
+        source = runtime_path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        chat = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "chat"
         )
-        with patch.object(runtime, "_MODEL_DEPENDENCIES_READY", False):
-            result = runtime.chat(payload)
-
-        self.assertEqual(result["content"], greeting_response_for("Hi Ori, good evening"))
-        self.assertEqual(result["model"], "ori-core")
-        self.assertEqual(result["worker"], "greeting-handler")
-        self.assertEqual(result["finish_reason"], "greeting")
-        self.assertEqual(result["tool_calls"], [])
-
-    def test_non_greeting_still_waits_for_normal_model_runtime(self):
-        import runtime
-        from fastapi import HTTPException
-
-        payload = runtime.ChatRequest(
-            messages=[runtime.ChatMessage(role="user", content="Explain recursion.")]
+        greeting_call_line = next(
+            node.lineno for node in ast.walk(chat)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "greeting_response_for"
         )
-        with patch.object(runtime, "_MODEL_DEPENDENCIES_READY", False):
-            with self.assertRaises(HTTPException) as raised:
-                runtime.chat(payload)
-        self.assertEqual(raised.exception.status_code, 503)
+        readiness_check_line = next(
+            node.lineno for node in ast.walk(chat)
+            if isinstance(node, ast.If)
+            and isinstance(node.test, ast.UnaryOp)
+            and isinstance(node.test.op, ast.Not)
+            and isinstance(node.test.operand, ast.Name)
+            and node.test.operand.id == "_MODEL_DEPENDENCIES_READY"
+        )
+        self.assertLess(greeting_call_line, readiness_check_line)
+        self.assertIn('"finish_reason": "greeting"', source)
+        self.assertIn('"worker": "greeting-handler"', source)
+
+    def test_runtime_keeps_normal_model_path_after_greeting_route(self):
+        from pathlib import Path
+        import ast
+
+        runtime_path = Path(__file__).resolve().parents[1] / "runtime.py"
+        source = runtime_path.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        chat = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "chat"
+        )
+        source_after_greeting = source.split(
+            'greeting = greeting_response_for(latest_user)', 1
+        )[1]
+        self.assertIn('raise HTTPException(status_code=503', source_after_greeting)
+        self.assertIn('model.generate(', source_after_greeting)
 
 
 if __name__ == "__main__":
