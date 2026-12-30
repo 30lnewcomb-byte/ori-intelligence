@@ -45,6 +45,7 @@ except ImportError:
         filter_small_prompt_sets,
         generation_quality_improved,
         balanced_replay_count,
+        split_small_evaluation_rows,
     )
 
 
