@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import hmac
+import io
 import json
 import logging
+import urllib.request
+import zipfile
 import os
 import re
 import time
@@ -141,6 +144,42 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
     expected = f"Bearer {API_KEY}"
     if not authorization or not hmac.compare_digest(authorization, expected):
         raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
+def require_small_b_transfer_token(
+    token: str | None = Header(default=None, alias="X-ORI-TRANSFER-TOKEN"),
+) -> None:
+    expected = os.getenv("ORI_SMALL_B_TRANSFER_TOKEN", "").strip()
+    if not expected or not token or not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
+@app.get("/internal/ori-small/artifact")
+def export_small_a_artifact(_: None = Depends(require_small_b_transfer_token)) -> Response:
+    """One-time, token-protected checkpoint transfer for the isolated Small B service."""
+    required = (
+        LM_DIR / "config.json",
+        LM_DIR / "ori_tokenizer.model",
+        LM_DIR / "model.weights.h5",
+    )
+    missing = [path.name for path in required if not path.is_file()]
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail="Ori Small A checkpoint is incomplete: " + ", ".join(missing),
+        )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, mode="w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        for path in required:
+            bundle.write(path, arcname=path.name)
+    return Response(
+        content=archive.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="ori-small-a-artifacts.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 def load_core_model() -> OriCoreModel | None:
@@ -431,6 +470,40 @@ def build_prompt(
         tokenizer=tokenizer,
         max_context_tokens=max_context_tokens,
     )
+
+
+def request_small_b(payload: ChatRequest) -> dict[str, Any] | None:
+    """Ask the independent Small B service only when the primary answer fails quality checks."""
+    base_url = os.getenv("ORI_SMALL_B_URL", "").strip().rstrip("/")
+    api_key = os.getenv("ORI_SMALL_B_API_KEY", "").strip()
+    if not base_url or not api_key:
+        return None
+
+    body = {
+        "messages": [{"role": message.role, "content": message.content} for message in payload.messages],
+        "temperature": payload.temperature,
+        "max_tokens": payload.max_tokens,
+        "top_k": payload.top_k,
+    }
+    request = urllib.request.Request(
+        f"{base_url}/v1/chat",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        return result if isinstance(result, dict) else None
+    except Exception as exc:
+        logger.warning("Ori Small B fallback request failed: %s", type(exc).__name__)
+        return None
+
+
 @app.post("/v1/title")
 def title(payload: TitleRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
     if LANGUAGE_MODEL is None:
@@ -526,6 +599,10 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "voice_service_configured": voice_service_configured(),
         "runtime_dependencies_ready": _MODEL_DEPENDENCIES_READY,
         "model_load_error": _MODEL_LOAD_ERROR,
+        "small_b_fallback_configured": bool(
+            os.getenv("ORI_SMALL_B_URL", "").strip()
+            and os.getenv("ORI_SMALL_B_API_KEY", "").strip()
+        ),
     }
 
 
@@ -770,14 +847,45 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
     content, tool_calls = normalize_tool_call(content, payload.tools)
     output_tokens = len(tokenizer.encode(content, add_bos=False, add_eos=False)) if content else 0
     record_model_profile("ori-small", (time.perf_counter() - generation_started) * 1000, output_tokens, bool(content or tool_calls))
-    if not content and not tool_calls:
-        raise HTTPException(status_code=502, detail="Ori's TensorFlow language model produced no usable text.")
 
+    selected_model = "ori-small"
+    selected_worker = None
+    # Small B is a separate, authenticated fallback. It never receives tool
+    # schemas and never executes tools; Ori Core retains that authority.
+    if not content and not tool_calls and not payload.tools:
+        small_b_url = os.getenv("ORI_SMALL_B_URL", "").strip()
+        small_b_key = os.getenv("ORI_SMALL_B_API_KEY", "").strip()
+        if small_b_url and small_b_key:
+            small_b_started = time.perf_counter()
+            small_b_result = request_small_b(payload)
+            small_b_content = (
+                small_b_result.get("content", "")
+                if isinstance(small_b_result, dict) else ""
+            )
+            small_b_ok = isinstance(small_b_content, str) and response_looks_usable(small_b_content)
+            small_b_tokens = (
+                len(tokenizer.encode(small_b_content, add_bos=False, add_eos=False))
+                if small_b_ok else 0
+            )
+            record_model_profile(
+                "ori-small-b",
+                (time.perf_counter() - small_b_started) * 1000,
+                small_b_tokens,
+                small_b_ok,
+            )
+            if small_b_ok:
+                content = small_b_content.strip()
+                finish_reason = str(small_b_result.get("finish_reason", "stop"))[:32]
+                selected_model = "ori-small-b"
+                selected_worker = "ori-small-b-fallback"
+
+    if not content and not tool_calls:
+        raise HTTPException(status_code=502, detail="Ori's TensorFlow language models produced no usable text.")
 
     return {
         "content": content,
-        "model": "ori-small",
-        "worker": None,
+        "model": selected_model,
+        "worker": selected_worker,
         "version": APP_VERSION,
         "finish_reason": finish_reason,
         "tool_calls": tool_calls,

@@ -68,6 +68,7 @@ Authenticated endpoints:
 - `GET /v1/models` — registered TensorFlow models
 - `POST /v1/predict` — intent classification
 - `POST /v1/chat` — learned language generation
+- The isolated **Ori Small B** service exposes its own authenticated `GET /v1/status` and `POST /v1/chat` endpoints. Ori Intelligence calls it only as a fallback when Ori Small A cannot produce a usable response; tool requests remain on the primary Core path.
 
 The runtime requires `Authorization: Bearer <ORI_INTELLIGENCE_API_KEY>` for these endpoints.
 
@@ -79,7 +80,8 @@ User message
 Ori Platform / server route
     ↓
 Authenticated TensorFlow runtime
-    ├── ori-small       ← learned language generation
+    ├── ori-small       ← primary learned language generation
+    ├── ori-small-b     ← isolated fallback model, five Transformer blocks
     └── ori-core        ← intent classification
     ↓
 Ori Core
@@ -99,6 +101,9 @@ The model does not own Ori's identity, memory, permissions, tools, or persistent
 Runtime:
 
 - `ORI_INTELLIGENCE_API_KEY` — shared secret used for server-to-server authentication.
+- `ORI_SMALL_B_URL` and `ORI_SMALL_B_API_KEY` — optional server-side connection to the separate Small B fallback worker. Set both on the main intelligence service to enable fallback.
+- `ORI_SMALL_B_TRANSFER_TOKEN` — one-time artifact-transfer secret used only by the protected `/internal/ori-small/artifact` bootstrap endpoint. Store it on the main service; also configure it on Small B as `ORI_SMALL_B_TRANSFER_TOKEN`.
+- Small B bootstrap service variables: `ORI_SMALL_B_SOURCE_URL=https://ori-intelligence-migration.onrender.com/internal/ori-small/artifact` and `ORI_SMALL_B_TRANSFER_TOKEN`. The worker's own `ORI_INTELLIGENCE_API_KEY` is a separate API secret. Never commit these values.
 - `ORI_LM_DIR` — path to the `ori-small` artifact directory; defaults to `artifacts/ori-small`.
 - `ORI_MODEL_DIR` — path to the intent-classifier model directory; defaults to `models`.
 - `LOG_LEVEL` — runtime log level; defaults to `INFO`.
@@ -136,6 +141,29 @@ Do not add a hosted external language-model dependency to the production intelli
 Do not give the language model direct device authority.
 
 Do not claim live intelligence until the configured runtime has been health-checked and its model readiness verified.
+
+## Ori Small B secondary worker
+
+Ori Small B is a separate Render web service built from this repository's
+`ori-small-b-secondary-worker` branch. Its build downloads the accepted Small A
+checkpoint through the token-protected internal artifact endpoint, copies the
+original tokenizer and four learned Transformer blocks, then adds one
+identity-initialized fifth block. Three deterministic prompts must match
+Small A before the expanded checkpoint is written. This preserves the initial
+behavior while adding 25% more Transformer-block depth.
+
+Small B has a separate model directory and per-service Render build cache.
+Subsequent deploys restore Small B's own cached checkpoint rather than
+overwriting it with Small A. The worker loads only the language model; it does
+not load Ori Core, Vision, specialists, tools, or permissions.
+
+The main runtime calls Small B only when Small A's generated response fails
+the existing usability check, and only when the request has no tool schema.
+Small B cannot execute tools or grant permissions. A failed or unavailable
+Small B leaves the primary failure visible rather than silently accepting
+unverified text. The initial expanded checkpoint is not yet independently
+fine-tuned; its added block starts as an identity function and needs its own
+held-out training/evaluation before any quality improvement can be claimed.
 
 ## Ori specialist workers
 
