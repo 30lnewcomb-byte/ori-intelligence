@@ -1,11 +1,11 @@
 # Ori Mentor Service
 
-A separate, temporary Qwen inference service for Ori training support. It is deliberately not part of the Ori production runtime and is not yet connected to Ori's training loop.
+A separate, temporary Qwen inference service for bounded, explicitly enabled Ori training reviews. It is not part of Ori's production runtime and has no direct access to training data, checkpoints, files, or tools.
 
 ## Initial model choice
 
 - Model: `Qwen/Qwen3.5-0.8B`
-- Quantization: `Q2_K` GGUF from `gguf/Qwen3.5-0.8B-GGUF`
+- Quantization: `IQ2_S` GGUF from `Majipa/Qwen3.5-0.8B-GGUF`
 - Runtime: `llama.cpp` server image `server-b13642`
 - License of the source Qwen model: Apache-2.0
 - Context: 384 tokens
