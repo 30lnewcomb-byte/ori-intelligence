@@ -68,6 +68,18 @@ class OriGreetingDatasetTests(unittest.TestCase):
             build_script,
         )
 
+    def test_main_build_prioritizes_greetings_then_newest_curated_answers(self):
+        build_script = BUILD_SCRIPT_PATH.read_text(encoding="utf-8")
+        sources = [
+            "ori_small_greeting_training.jsonl",
+            "ori_small_curated_v4.jsonl",
+            "ori_small_curated_v3.jsonl",
+            "ori_small_curated_v2.jsonl",
+            "ori_small_incremental.jsonl",
+        ]
+        positions = [build_script.index(source) for source in sources]
+        self.assertEqual(positions, sorted(positions))
+
 
 if __name__ == "__main__":
     unittest.main()
