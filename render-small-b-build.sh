@@ -120,13 +120,20 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
     # Prompt filtering keeps the first canonical prompt, so put the most
     # specialized and recently curated answers first. This preserves the
     # dedicated greeting examples and latest curated responses on collisions.
-    cat tensorflow_core/data/ori_small_greeting_training.jsonl > "$SMALL_TRAINING_DATA"
+    SMALL_B_EVALUATION_DATA="$TRAIN_ROOT/ori-small-b-evaluation.jsonl"
+
+    # Mentor examples have priority in B's own training set. The benchmark is
+    # appended only to B's evaluation file; Small A never sees these rows.
+    cat tensorflow_core/data/ori_small_b_mentor_training.jsonl > "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_small_greeting_training.jsonl >> "$SMALL_TRAINING_DATA"
     cat tensorflow_core/data/ori_small_curated_v4.jsonl >> "$SMALL_TRAINING_DATA"
     cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "$SMALL_TRAINING_DATA"
     cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "$SMALL_TRAINING_DATA"
     cat tensorflow_core/data/ori_small_incremental.jsonl >> "$SMALL_TRAINING_DATA"
+    cat tensorflow_core/data/ori_eval_expanded.jsonl > "$SMALL_B_EVALUATION_DATA"
+    cat tensorflow_core/data/ori_small_b_mentor_eval.jsonl >> "$SMALL_B_EVALUATION_DATA"
 
-    echo "Starting isolated Ori Small B continuation from its own five-layer checkpoint..."
+    echo "Starting isolated Ori Small B mentor-skill continuation from its own five-layer checkpoint..."
     python tensorflow_core/fine_tune_small_b.py \
       --base-dir "$MODEL_DIR" \
       --output-dir "$CANDIDATE_DIR" \
