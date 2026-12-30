@@ -83,6 +83,7 @@ def main() -> None:
         batch_size=args.batch_size,
         seed=args.seed,
         learning_rate=args.learning_rate,
+        require_mentor_improvement=True,
     )
 
     report = {
@@ -91,7 +92,7 @@ def main() -> None:
         "started_from_own_checkpoint": True,
         "small_a_checkpoint_modified": False,
         "english_corpus_continuation": False,
-        "training_strategy": "ori-only-supervised-continuation-with-replay",
+        "training_strategy": "ori-only-supervised-continuation-with-replay-and-mentor-skill-curriculum",
         "candidate": result,
         "accepted": bool(result.get("accepted", False)),
     }
