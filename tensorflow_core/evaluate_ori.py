@@ -74,6 +74,7 @@ def main() -> None:
         details.append(
             {
                 "prompt": row["prompt"],
+                "evaluation_mode": row.get("evaluation_mode", "language"),
                 "score": float(score),
                 "minimum_score": minimum,
                 "passed": score >= minimum,
@@ -82,6 +83,19 @@ def main() -> None:
 
     scores = [item["score"] for item in details]
     passed = sum(item["passed"] for item in details)
+    by_mode: dict[str, list[dict]] = {}
+    for item in details:
+        by_mode.setdefault(item["evaluation_mode"], []).append(item)
+    mode_summary = {
+        mode: {
+            "examples": len(items),
+            "mean_token_accuracy": float(np.mean([item["score"] for item in items])),
+            "median_token_accuracy": float(np.median([item["score"] for item in items])),
+            "passed": sum(item["passed"] for item in items),
+            "pass_rate": sum(item["passed"] for item in items) / len(items),
+        }
+        for mode, items in sorted(by_mode.items())
+    }
     result = {
         "model": "ori-small",
         "examples": len(details),
@@ -89,6 +103,7 @@ def main() -> None:
         "median_token_accuracy": float(np.median(scores)),
         "passed": passed,
         "pass_rate": passed / len(details),
+        "by_evaluation_mode": mode_summary,
         "details": details,
     }
 

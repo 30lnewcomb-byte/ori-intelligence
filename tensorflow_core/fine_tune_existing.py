@@ -38,12 +38,14 @@ try:
         filter_small_prompt_sets,
         generation_quality_improved,
         balanced_replay_count,
+        split_small_evaluation_rows,
     )
 except ImportError:
     from tensorflow_core.training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
         balanced_replay_count,
+        split_small_evaluation_rows,
     )
 
 
@@ -303,6 +305,7 @@ def train_small(
 
     context = min(128, config.context_length)
     eval_rows = read_jsonl(evaluation_data)
+    language_eval_rows, orchestration_eval_rows = split_small_evaluation_rows(eval_rows)
     raw_new_texts = load_small_texts(training_data)
     raw_old_texts = load_small_texts(replay_data)
     new_texts, old_texts, filtering_stats = filter_small_prompt_sets(
@@ -324,7 +327,7 @@ def train_small(
     ori_x, ori_y = make_lm_arrays(new_texts + replay, tokenizer, context)
 
     eval_texts: list[str] = []
-    for row in eval_rows:
+    for row in language_eval_rows:
         prompt = row.get("prompt")
         expected = row.get("expected")
         if not isinstance(prompt, str) or not isinstance(expected, str):
@@ -333,7 +336,7 @@ def train_small(
     eval_x, eval_y = make_lm_arrays(eval_texts, tokenizer, context)
 
     baseline_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
-    baseline_generation = generation_quality(model, tokenizer, eval_rows)
+    baseline_generation = generation_quality(model, tokenizer, language_eval_rows)
 
     english_characters = sum(map(len, english_texts))
     print(
@@ -389,7 +392,7 @@ def train_small(
         verbose=2,
     )
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
-    candidate_generation = generation_quality(model, tokenizer, eval_rows)
+    candidate_generation = generation_quality(model, tokenizer, language_eval_rows)
     # The optional mentor only reviews weak candidate answers for the report.
     # Its feedback never enters training tensors or the checkpoint acceptance gate.
     mentor_review = review_candidate_outputs(candidate_generation["details"])
@@ -435,6 +438,11 @@ def train_small(
             len(english_history.history.get("loss", []))
             + len(history.history.get("loss", []))
         ),
+        "evaluation_scope": {
+            "language_examples_used_for_loss_and_generation_gate": len(language_eval_rows),
+            "orchestration_examples_held_out_but_excluded_from_language_gate": len(orchestration_eval_rows),
+            "orchestration_prompts": [str(row.get("prompt", "")) for row in orchestration_eval_rows],
+        },
         "baseline_eval_loss": baseline_loss,
         "candidate_eval_loss": candidate_loss,
         "baseline_generation_quality": baseline_generation,

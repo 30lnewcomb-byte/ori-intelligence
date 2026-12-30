@@ -73,6 +73,33 @@ def filter_small_prompt_sets(
     return accepted_new, accepted_replay, stats
 
 
+
+def split_small_evaluation_rows(
+    evaluation_rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Separate language-model answers from outputs owned by tool orchestration.
+
+    Tool/action rows remain in the held-out dataset, but must not score the
+    standalone language model unless the evaluator also supplies tool schemas
+    and tests the orchestration protocol.
+    """
+    language_rows: list[dict[str, Any]] = []
+    orchestration_rows: list[dict[str, Any]] = []
+    for index, row in enumerate(evaluation_rows):
+        mode = row.get("evaluation_mode", "language")
+        if mode == "language":
+            language_rows.append(row)
+        elif mode == "orchestration":
+            orchestration_rows.append(row)
+        else:
+            raise ValueError(
+                f"Evaluation row {index} has unsupported evaluation_mode {mode!r}."
+            )
+    if not language_rows:
+        raise ValueError("Ori Small evaluation needs at least one language-mode example.")
+    return language_rows, orchestration_rows
+
+
 def generation_quality_improved(
     baseline: dict[str, Any],
     candidate: dict[str, Any],
