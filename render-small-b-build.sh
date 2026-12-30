@@ -139,7 +139,7 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
       --output-dir "$CANDIDATE_DIR" \
       --training-data "$SMALL_TRAINING_DATA" \
       --replay-data tensorflow_core/data/ori_training_expanded.jsonl \
-      --evaluation-data tensorflow_core/data/ori_eval_expanded.jsonl \
+      --evaluation-data "$SMALL_B_EVALUATION_DATA" \
       --epochs "${ORI_SMALL_B_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_SMALL_B_FINE_TUNE_BATCH_SIZE:-2}" \
       --learning-rate "${ORI_SMALL_B_FINE_TUNE_LEARNING_RATE:-2e-6}" \
