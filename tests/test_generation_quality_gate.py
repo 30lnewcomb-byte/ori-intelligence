@@ -1,6 +1,7 @@
 import unittest
 
 from tensorflow_core.training_data_utils import (
+    generation_output_diagnostics,
     generation_quality_improved,
     split_small_evaluation_rows,
 )

@@ -37,6 +37,7 @@ try:
     from training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
+        generation_output_diagnostics,
         balanced_replay_count,
         split_small_evaluation_rows,
         validate_small_learning_rate,
@@ -45,6 +46,7 @@ except ImportError:
     from tensorflow_core.training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
+        generation_output_diagnostics,
         balanced_replay_count,
         split_small_evaluation_rows,
         validate_small_learning_rate,
@@ -260,6 +262,7 @@ def generation_quality(
             "generated": generated[:500],
             "token_f1": f1,
             "usable": usable,
+            "diagnostics": generation_output_diagnostics(generated, f1),
             "finish_reason": finish_reason,
         })
 

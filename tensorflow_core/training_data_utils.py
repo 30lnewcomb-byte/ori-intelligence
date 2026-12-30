@@ -105,6 +105,33 @@ def split_small_evaluation_rows(
     return language_rows, orchestration_rows
 
 
+def generation_output_diagnostics(generated: str, word_f1: float) -> dict[str, Any]:
+    """Describe obvious weak-generation signals without changing acceptance gates."""
+    words = re.findall(r"[a-z0-9]+", generated.casefold())
+    alpha_count = sum(character.isalpha() for character in generated)
+    alpha_ratio = alpha_count / max(len(generated), 1)
+    unique_ratio = len(set(words)) / max(len(words), 1)
+    flags: list[str] = []
+
+    if len(words) < 3:
+        flags.append("short_output")
+    if alpha_count == 0:
+        flags.append("no_alphabetic_text")
+    if not math.isfinite(float(word_f1)) or float(word_f1) < 0.15:
+        flags.append("low_reference_overlap")
+    if len(words) >= 4 and unique_ratio < 0.5:
+        flags.append("low_token_diversity")
+    if alpha_ratio < 0.55:
+        flags.append("low_alphabetic_ratio")
+
+    return {
+        "word_count": len(words),
+        "alphabetic_ratio": alpha_ratio,
+        "unique_token_ratio": unique_ratio,
+        "flags": flags,
+    }
+
+
 def generation_quality_improved(
     baseline: dict[str, Any],
     candidate: dict[str, Any],
