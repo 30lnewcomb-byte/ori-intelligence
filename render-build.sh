@@ -195,6 +195,7 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --small-english-epochs "${ORI_SMALL_ENGLISH_FINE_TUNE_EPOCHS:-3}" \
       --small-english-max-chars "${ORI_SMALL_ENGLISH_MAX_CHARS:-500000}" \
       --batch-size "${ORI_FINE_TUNE_BATCH_SIZE:-2}" \
+      --small-learning-rate "${ORI_SMALL_FINE_TUNE_LEARNING_RATE:-5e-6}" \
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json" \
       "${FINE_TUNE_EXTRA_ARGS[@]}"
 
