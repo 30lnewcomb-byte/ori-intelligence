@@ -116,7 +116,7 @@ class MentorReviewTests(unittest.TestCase):
         request = open_url.call_args.args[0]
         payload = json.loads(request.data.decode("utf-8"))
         user_content = payload["messages"][1]["content"]
-        submitted = json.loads(user_content.split("\\n", 1)[1])
+        submitted = json.loads(user_content.split("\n", 1)[1])
         self.assertEqual(len(submitted["evaluation_prompt"]), 260)
         self.assertEqual(len(submitted["reference_answer"]), 260)
         self.assertEqual(len(submitted["ori_answer"]), 260)
