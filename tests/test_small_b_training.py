@@ -117,8 +117,8 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         evaluation = [json.loads(line) for line in mentor_eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]
         training_prompts = {row["input"].casefold().strip() for row in training}
         evaluation_prompts = {row["prompt"].casefold().strip() for row in evaluation}
-        self.assertGreaterEqual(len(training), 20)
-        self.assertGreaterEqual(len(evaluation), 8)
+        self.assertGreaterEqual(len(training), 60)
+        self.assertGreaterEqual(len(evaluation), 16)
         self.assertEqual(len(training), len(training_prompts))
         self.assertEqual(len(evaluation), len(evaluation_prompts))
         self.assertFalse(training_prompts.intersection(evaluation_prompts))
