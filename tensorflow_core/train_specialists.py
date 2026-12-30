@@ -653,6 +653,25 @@ def train_worker(
         summary["compiler_valid_generation"] = cad_quality
         summary["exact_geometry_gate_passed"] = cad_quality["pass_rate"] >= 0.70
 
+    log_metrics = {
+        "worker": worker_id,
+        "source_checkpoint": source_kind,
+        "baseline_held_out_eval_loss": baseline_eval_loss,
+        "candidate_held_out_eval_loss": candidate_eval_loss,
+        "held_out_eval_loss_improved": bool(eval_loss_improved),
+        "accepted": bool(accepted),
+    }
+    if candidate_generation is not None:
+        log_metrics["baseline_generation_mean_word_f1"] = baseline_generation["mean_word_f1"]
+        log_metrics["candidate_generation_mean_word_f1"] = candidate_generation["mean_word_f1"]
+        log_metrics["candidate_usable_rate"] = candidate_generation["usable_rate"]
+        log_metrics["generation_quality_improved"] = bool(generation_improved)
+    if cad_quality is not None:
+        log_metrics["exact_geometry_pass_rate"] = cad_quality["pass_rate"]
+        log_metrics["exact_geometry_valid_plans"] = cad_quality["valid_plans"]
+        log_metrics["exact_geometry_examples"] = cad_quality["examples"]
+    print("ORI_SPECIALIST_CANDIDATE " + json.dumps(log_metrics), flush=True)
+
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(
         prefix=f"{worker_id}.candidate.",
