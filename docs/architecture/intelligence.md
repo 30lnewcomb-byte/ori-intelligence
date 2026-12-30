@@ -13,8 +13,12 @@ serves as Small A's internal training mentor.
   and greeting-quality gates.
 
 ### Small B — training mentor
-- Is trained more intensively on Ori-specific conversation, answer review,
-  error identification, uncertainty, and teaching-target examples.
+- Receives a dedicated mentor-skill curriculum (24 curated training examples
+  in the first pass) covering answer review, error identification, uncertainty,
+  instruction-following, and teaching targets.
+- Is evaluated on a separate eight-case mentor benchmark that Small A does not use.
+- Uses up to four continuation epochs per approved training revision, subject
+  to B's own general, greeting, and mentor-specific quality gates.
 - Reviews a small, bounded number of weak Small A candidate answers.
 - Compares each answer with the held-out reference and reports a verdict,
   concrete issue, and one suggested teaching target.
