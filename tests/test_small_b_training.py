@@ -1,0 +1,91 @@
+"""Safety tests for the isolated Ori Small B continuation trainer."""
+
+import ast
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tensorflow_core.fine_tune_small_b import validate_base_checkpoint
+
+
+class SmallBCheckpointValidationTests(unittest.TestCase):
+    def _make_checkpoint(self, root: Path, layers: int = 5) -> Path:
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "config.json").write_text(
+            json.dumps({
+                "num_layers": layers,
+                "vocab_size": 512,
+                "context_length": 256,
+                "d_model": 192,
+            }),
+            encoding="utf-8",
+        )
+        (root / "ori_tokenizer.model").write_bytes(b"tokenizer")
+        (root / "model.weights.h5").write_bytes(b"weights")
+        return root
+
+    def test_accepts_complete_five_layer_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkpoint = self._make_checkpoint(Path(temporary) / "small-b")
+            config = validate_base_checkpoint(checkpoint)
+            self.assertEqual(config["num_layers"], 5)
+            self.assertEqual(config["d_model"], 192)
+
+    def test_rejects_four_layer_small_a_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkpoint = self._make_checkpoint(Path(temporary) / "small-a", layers=4)
+            with self.assertRaisesRegex(ValueError, "five-layer"):
+                validate_base_checkpoint(checkpoint)
+
+    def test_rejects_missing_or_empty_checkpoint_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkpoint = self._make_checkpoint(Path(temporary) / "small-b")
+            (checkpoint / "model.weights.h5").write_bytes(b"")
+            with self.assertRaisesRegex(FileNotFoundError, "incomplete"):
+                validate_base_checkpoint(checkpoint)
+
+    def test_rejects_invalid_architecture_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkpoint = self._make_checkpoint(Path(temporary) / "small-b")
+            (checkpoint / "config.json").write_text(
+                json.dumps({"num_layers": 5, "vocab_size": 0, "context_length": 256}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "vocabulary"):
+                validate_base_checkpoint(checkpoint)
+
+
+class SmallBTrainingIsolationTests(unittest.TestCase):
+    def test_tensorflow_trainer_import_is_lazy(self):
+        source = Path("tensorflow_core/fine_tune_small_b.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        top_level_imports = {
+            node.module
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom) and node.module
+        }
+        self.assertNotIn("fine_tune_existing", top_level_imports)
+        self.assertNotIn("tensorflow", top_level_imports)
+
+    def test_worker_build_uses_its_own_training_data_and_cache(self):
+        build = Path("render-small-b-build.sh").read_text(encoding="utf-8")
+        self.assertIn("ORI_SMALL_B_FINE_TUNE_REVISION", build)
+        self.assertIn("tensorflow_core/fine_tune_small_b.py", build)
+        self.assertIn("ori_small_incremental.jsonl", build)
+        self.assertIn("ori_small_curated_v4.jsonl", build)
+        self.assertIn("ori_small_greeting_training.jsonl", build)
+        self.assertIn('CACHE_DIR="${CACHE_ROOT}/ori-small-b-v1"', build)
+        self.assertIn('MODEL_DIR="artifacts/ori-small-b"', build)
+        self.assertIn('if [[ "$ACCEPTED" == "true" ]]', build)
+        self.assertIn("keeping the previous checkpoint unchanged", build)
+
+    def test_small_b_trainer_marks_small_a_as_untouched(self):
+        source = Path("tensorflow_core/fine_tune_small_b.py").read_text(encoding="utf-8")
+        self.assertIn('"small_a_checkpoint_modified": False', source)
+        self.assertIn("english_epochs=0", source)
+        self.assertIn("validate_base_checkpoint(base_dir)", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
