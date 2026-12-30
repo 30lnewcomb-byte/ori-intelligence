@@ -46,11 +46,13 @@ class OriGreetingDatasetTests(unittest.TestCase):
             for row in read_jsonl(EVALUATION_PATH)
             if row.get("evaluation_group") == "greeting"
         ]
-        self.assertGreaterEqual(len(greeting_eval), 5)
-        self.assertEqual(len(greeting_eval), len({
+        self.assertGreaterEqual(len(greeting_eval), 20)
+        evaluation_prompts = {
             normalize_prompt_key(row["prompt"])
             for row in greeting_eval
-        }))
+        }
+        self.assertEqual(len(greeting_eval), len(evaluation_prompts))
+        self.assertFalse(training_prompts.intersection(evaluation_prompts))
         target = next(
             row for row in greeting_eval
             if row["prompt"] == "Hi Ori, good evening"
