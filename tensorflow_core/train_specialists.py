@@ -510,6 +510,8 @@ def train_worker(
 
     validation_data = None
     validation_group_count = 0
+    # Keep paraphrases of the same exact target together. A row-wise random
+    # split can leak identical outputs into validation and inflate quality.
     if len(x) >= 10 and len(target_groups) >= 2:
         rng = np.random.default_rng(43)
         group_keys = list(target_groups)
