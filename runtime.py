@@ -149,7 +149,10 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
 def require_small_b_transfer_token(
     token: str | None = Header(default=None, alias="X-ORI-TRANSFER-TOKEN"),
 ) -> None:
-    expected = os.getenv("ORI_SMALL_B_TRANSFER_TOKEN", "").strip()
+    expected = (
+        os.getenv("ORI_SMALL_B_TRANSFER_SECRET", "").strip()
+        or os.getenv("ORI_SMALL_B_TRANSFER_TOKEN", "").strip()
+    )
     if not expected or not token or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="Unauthorized.")
 
@@ -477,6 +480,12 @@ def request_small_b(payload: ChatRequest) -> dict[str, Any] | None:
     base_url = os.getenv("ORI_SMALL_B_URL", "").strip().rstrip("/")
     api_key = os.getenv("ORI_SMALL_B_API_KEY", "").strip()
     if not base_url or not api_key:
+        return None
+    # Blueprint references may supply RENDER_EXTERNAL_HOSTNAME without a scheme.
+    if "://" not in base_url:
+        base_url = "https://" + base_url
+    if not base_url.startswith("https://"):
+        logger.warning("Ori Small B URL must use HTTPS; refusing the fallback request.")
         return None
 
     body = {
