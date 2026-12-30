@@ -51,12 +51,12 @@ def _request_review(
     api_key: str,
     detail: dict[str, Any],
     *,
-    timeout: float = 300.0,
+    timeout: float = 150.0,
 ) -> str:
     prompt = {
-        "evaluation_prompt": str(detail.get("prompt", ""))[:3000],
-        "reference_answer": str(detail.get("expected", ""))[:3000],
-        "ori_answer": str(detail.get("generated", ""))[:3000],
+        "evaluation_prompt": str(detail.get("prompt", ""))[:260],
+        "reference_answer": str(detail.get("expected", ""))[:260],
+        "ori_answer": str(detail.get("generated", ""))[:260],
         "metrics": {
             "token_f1": float(detail.get("token_f1", 0.0)),
             "usable": bool(detail.get("usable", False)),
@@ -76,12 +76,12 @@ def _request_review(
                 ),
             },
         ],
-        "temperature": 0.7,
+        "temperature": 0.15,
         "top_p": 0.8,
         "top_k": 20,
-        "presence_penalty": 1.5,
+        "presence_penalty": 0.3,
         "chat_template_kwargs": {"enable_thinking": False},
-        "max_tokens": 64,
+        "max_tokens": 48,
         "stream": False,
     }
     request = Request(
@@ -151,7 +151,7 @@ def review_candidate_outputs(
     reviews: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for item in ranked:
-        prompt = str(item.get("prompt", ""))[:3000]
+        prompt = str(item.get("prompt", ""))[:260]
         try:
             feedback = _request_review(base_url, api_key, item)
             reviews.append({
