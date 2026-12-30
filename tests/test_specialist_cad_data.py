@@ -56,7 +56,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("cad_quality_report.json", trainer)
         self.assertIn("matches_reference_geometry", trainer)
         self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
-        self.assertIn("existing_checkpoint_preserved_on_rejection", trainer)
+        self.assertIn("previous_checkpoint_preserved_on_rejection", trainer)
 
     def test_specialists_start_from_pretrained_ori_small_checkpoint(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -183,7 +183,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("candidate_improves_eval_loss", trainer)
         self.assertIn("generation_quality_improved", trainer)
         self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
-        self.assertIn("existing_checkpoint_preserved_on_rejection", trainer)
+        self.assertIn("previous_checkpoint_preserved_on_rejection", trainer)
         self.assertIn("candidate_dir", trainer)
         self.assertIn("candidate_eval_loss", trainer)
 
