@@ -7,7 +7,7 @@ CACHE_ROOT="${XDG_CACHE_HOME:-/opt/render/project/.cache}/ori-small-b"
 CACHE_DIR="${CACHE_ROOT}/ori-small-b-v1"
 MODEL_DIR="artifacts/ori-small-b"
 SOURCE_URL="${ORI_SMALL_B_SOURCE_URL:-}"
-TRANSFER_TOKEN="${ORI_SMALL_B_TRANSFER_TOKEN:-}"
+TRANSFER_TOKEN="${ORI_SMALL_B_TRANSFER_SECRET:-${ORI_SMALL_B_TRANSFER_TOKEN:-}}"
 
 echo "Installing Ori Small B runtime dependencies..."
 python -m pip install --upgrade pip
