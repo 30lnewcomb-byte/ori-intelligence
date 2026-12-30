@@ -55,8 +55,8 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("generated_preview", trainer)
         self.assertIn("cad_quality_report.json", trainer)
         self.assertIn("matches_reference_geometry", trainer)
-        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
-        self.assertIn("No worker weights were promoted", trainer)
+        self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
+        self.assertIn("existing_checkpoint_preserved_on_rejection", trainer)
 
     def test_specialists_start_from_pretrained_ori_small_checkpoint(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
@@ -79,7 +79,7 @@ class SpecialistCadDataTests(unittest.TestCase):
         self.assertIn("(0.30, 12)", decoder)
         self.assertIn("generate_cad_candidates(", trainer)
         self.assertIn("generate_cad_candidates(", workers)
-        self.assertIn('cad_quality["pass_rate"] < 0.70', trainer)
+        self.assertIn('cad_quality["pass_rate"] >= 0.70', trainer)
 
     def test_3d_evaluation_emits_per_prompt_progress(self):
         trainer = (ROOT / "tensorflow_core" / "train_specialists.py").read_text(encoding="utf-8")
