@@ -177,7 +177,8 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
     cat tensorflow_core/data/ori_small_curated_v2.jsonl >> "${SMALL_TRAINING_DATA}"
     cat tensorflow_core/data/ori_small_curated_v3.jsonl >> "${SMALL_TRAINING_DATA}"
     cat tensorflow_core/data/ori_small_curated_v4.jsonl >> "${SMALL_TRAINING_DATA}"
-    echo "Including hand-curated supervised examples in Ori Small training."
+    cat tensorflow_core/data/ori_small_greeting_training.jsonl >> "${SMALL_TRAINING_DATA}"
+    echo "Including hand-curated supervised examples and dedicated greeting examples in Ori Small training."
 
     python tensorflow_core/fine_tune_existing.py \
       --core-input "${CORE_MODEL}" \
