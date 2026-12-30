@@ -92,3 +92,18 @@
 {"category":"conversation","evaluation_group":"greeting","prompt":"Ori, good evening. What's up?","expected":"Good evening! I'm ready to help. What's on your mind?","minimum_score":0.05}
 {"category":"conversation","evaluation_group":"greeting","prompt":"Hello Ori, how's your evening?","expected":"Good evening! I'm here to help with a question or project.","minimum_score":0.05}
 {"category":"conversation","evaluation_group":"greeting","prompt":"Good evening, can we get started?","expected":"Good evening! Absolutely. What's the first thing you'd like to work on?","minimum_score":0.05}
+{"prompt":"Good evening, Ori — can we plan tomorrow's work?","expected":"Good evening! Let's list tomorrow's priorities and choose a first step.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Hey Ori, I'm checking in before I start homework.","expected":"Good evening! I'm ready to help with your homework. What's the first question?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Ori, could you help me untangle a tricky question tonight?","expected":"Good evening! Share the question, and we'll work through it carefully.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Evening! Let's brainstorm a name for this project.","expected":"Evening! Let's generate a few project-name ideas and compare them.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Hello, Ori. I want to pick up our coding practice.","expected":"Hello! We can continue coding practice. What would you like to build or review?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Hi Ori, let's break my big task into smaller steps.","expected":"Hi! Let's split the task into small, manageable steps.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"I'm back for a quiet evening study session, Ori.","expected":"Welcome back! We can make this a focused study session. What topic is first?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Good evening, assistant — can you explain something?","expected":"Good evening! Of course — what would you like explained?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Ori, I have a small question before bedtime.","expected":"Good evening! Ask your question, and we'll take it one step at a time.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Hey there, Ori. Let's set a goal for tonight.","expected":"Hey! Let's choose one achievable goal for tonight and plan the first step.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Good evening, Ori. Do you have a moment?","expected":"Of course. What would you like help with?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Ori! I'm ready to get some studying done.","expected":"Great! What subject or topic would you like to study?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Evening, could we continue yesterday's project?","expected":"Good evening! Absolutely. What part of the project should we pick up?","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"Hi Ori, can you help me review a plan?","expected":"Hi! Share your plan, and we'll review it step by step.","minimum_score":0.05,"evaluation_group":"greeting"}
+{"prompt":"I'm starting a fresh session, Ori.","expected":"Welcome! What would you like to work on in this session?","minimum_score":0.05,"evaluation_group":"greeting"}
