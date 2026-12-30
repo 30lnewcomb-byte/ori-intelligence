@@ -52,9 +52,9 @@ def _request_review(
     timeout: float = 90.0,
 ) -> str:
     prompt = {
-        "task": str(detail.get("prompt", ""))[:220],
-        "reference": str(detail.get("expected", ""))[:220],
-        "small_a_answer": str(detail.get("generated", ""))[:220],
+        "task": str(detail.get("prompt", ""))[:120],
+        "reference": str(detail.get("expected", ""))[:120],
+        "small_a_answer": str(detail.get("generated", ""))[:120],
         "metrics": {
             "token_f1": float(detail.get("token_f1", 0.0)),
             "usable": bool(detail.get("usable", False)),
@@ -78,7 +78,7 @@ def _request_review(
             },
         ],
         "temperature": 0.15,
-        "max_tokens": 72,
+        "max_tokens": 64,
         "top_k": 20,
     }
     request = Request(
@@ -154,7 +154,7 @@ def review_candidate_outputs(
     reviews: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     for item in ranked:
-        prompt = str(item.get("prompt", ""))[:220]
+        prompt = str(item.get("prompt", ""))[:120]
         try:
             feedback = _request_review(base_url, api_key, item)
             reviews.append({
