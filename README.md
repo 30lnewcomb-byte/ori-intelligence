@@ -103,7 +103,8 @@ Runtime:
 - `ORI_INTELLIGENCE_API_KEY` — shared secret used for server-to-server authentication.
 - `ORI_SMALL_B_URL` and `ORI_SMALL_B_API_KEY` — optional server-side connection to the separate Small B fallback worker. Set both on the main intelligence service to enable fallback.
 - `ORI_SMALL_B_TRANSFER_TOKEN` — one-time artifact-transfer secret used only by the protected `/internal/ori-small/artifact` bootstrap endpoint. Store it on the main service; also configure it on Small B as `ORI_SMALL_B_TRANSFER_TOKEN`.
-- Small B bootstrap service variables: `ORI_SMALL_B_SOURCE_URL=https://ori-intelligence-migration.onrender.com/internal/ori-small/artifact` and `ORI_SMALL_B_TRANSFER_TOKEN`. The worker's own `ORI_INTELLIGENCE_API_KEY` is a separate API secret. Never commit these values.- `ORI_LM_DIR` — path to the `ori-small` artifact directory; defaults to `artifacts/ori-small`.
+- Small B bootstrap service variables: `ORI_SMALL_B_SOURCE_URL=https://ori-intelligence-migration.onrender.com/internal/ori-small/artifact` and `ORI_SMALL_B_TRANSFER_TOKEN`. The worker's own `ORI_INTELLIGENCE_API_KEY` is a separate API secret. Never commit these values.
+- `ORI_LM_DIR` — path to the `ori-small` artifact directory; defaults to `artifacts/ori-small`.
 - `ORI_MODEL_DIR` — path to the intent-classifier model directory; defaults to `models`.
 - `LOG_LEVEL` — runtime log level; defaults to `INFO`.
 - `ORI_LOAD_OBJECT_DETECTOR` — set to `true` to load EfficientDet-Lite0 into the runtime. Defaults to `false` on small instances; MobileNet image classification can still load.
