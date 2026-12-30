@@ -3,6 +3,7 @@ import unittest
 from tensorflow_core.training_data_utils import (
     balanced_replay_count,
     filter_small_prompt_sets,
+    validate_small_learning_rate,
 )
 
 
@@ -30,6 +31,24 @@ class SmallPromptLeakageTests(unittest.TestCase):
         self.assertEqual(stats["new_examples_removed_for_duplicate_prompt"], 1)
         self.assertEqual(stats["replay_examples_removed_for_eval_overlap"], 1)
         self.assertEqual(stats["replay_examples_removed_for_duplicate_prompt"], 1)
+
+
+class SmallLearningRateTests(unittest.TestCase):
+    def test_accepts_conservative_learning_rates(self):
+        self.assertEqual(validate_small_learning_rate(1e-6), 1e-6)
+        self.assertEqual(validate_small_learning_rate(5e-6), 5e-6)
+        self.assertEqual(validate_small_learning_rate(1e-7), 1e-7)
+
+    def test_rejects_values_outside_the_safe_range(self):
+        for value in (0, -1e-6, 5.1e-6, float("inf"), float("nan")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    validate_small_learning_rate(value)
+
+    def test_rejects_non_numeric_values(self):
+        with self.assertRaises(ValueError):
+            validate_small_learning_rate("not-a-rate")
+
 
 
 class BalancedReplayCountTests(unittest.TestCase):
