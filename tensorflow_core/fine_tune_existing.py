@@ -416,6 +416,13 @@ def train_small(
         generation_quality(model, tokenizer, greeting_eval_rows)
         if greeting_eval_rows else None
     )
+    greeting_generation_improved = (
+        generation_quality_improved(
+            baseline_greeting_generation,
+            candidate_greeting_generation,
+        )
+        if greeting_eval_rows else True
+    )
     # The optional mentor only reviews weak candidate answers for the report.
     # Its feedback never enters training tensors or the checkpoint acceptance gate.
     mentor_review = review_candidate_outputs(candidate_generation["details"])
@@ -429,6 +436,7 @@ def train_small(
         and np.isfinite(baseline_loss)
         and candidate_loss < baseline_loss
         and generation_improved
+        and greeting_generation_improved
     )
     if accepted:
         model.save_weights(output_dir / "model.weights.h5")
@@ -483,6 +491,7 @@ def train_small(
         "greeting_evaluation_examples": len(greeting_eval_rows),
         "baseline_greeting_generation_quality": baseline_greeting_generation,
         "candidate_greeting_generation_quality": candidate_greeting_generation,
+        "greeting_generation_improved": bool(greeting_generation_improved),
         "mentor_review": mentor_review,
         "mentor_feedback_affects_checkpoint_acceptance": False,
         "generation_evaluation": {
