@@ -87,7 +87,7 @@ class SmallBMentorReviewTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["max_tokens"], 64)
         self.assertEqual(payload["temperature"], 0.15)
-        self.assertIn("ORI Small B", payload["messages"][0]["content"])
+        self.assertIn("Ori Small B", payload["messages"][0]["content"])
 
     def test_large_candidate_fields_are_trimmed(self):
         detail = {
