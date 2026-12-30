@@ -7,7 +7,6 @@ task-focused Transformer configurations.
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from dataclasses import asdict, replace
 import hashlib
 import json
