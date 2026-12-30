@@ -274,7 +274,7 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
       elif [[ "${ORI_SPECIALIST_WORKER:-coder}" == "all" ]]; then
         echo "WARNING: Optional Ori 3D training did not pass its geometry quality gate."
         echo "Retaining Ori Coder and leaving Ori 3D unavailable."
-        rm -rf artifacts/ori-3d
+        echo "Preserving any previously cached Ori 3D checkpoint after the optional candidate fails."
         cache_specialist_models
         mkdir -p "$(dirname "${SPECIALIST_MARKER}")"
         printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_MARKER}.tmp"
