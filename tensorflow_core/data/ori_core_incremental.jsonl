@@ -79,3 +79,48 @@
 {"label":"creative","text":"create a character with an unusual goal"}
 {"label":"creative","text":"brainstorm metaphors for a stormy day"}
 {"label":"creative","text":"come up with names for a fictional city"}
+{"label":"conversation","text":"I've got a quick update before we start."}
+{"label":"conversation","text":"can we come back to this after lunch"}
+{"label":"conversation","text":"let's pause the coding and talk for a moment"}
+{"label":"conversation","text":"I finished the first part of the task"}
+{"label":"conversation","text":"we should pick up from the last checkpoint"}
+{"label":"conversation","text":"I'm back, let's continue with the next step"}
+{"label":"conversation","text":"could we talk through an idea first"}
+{"label":"conversation","text":"that's all I needed for today"}
+{"label":"conversation","text":"I want to switch to a different subject"}
+{"label":"conversation","text":"let's review the work we completed so far"}
+{"label":"question","text":"why does the Moon have phases"}
+{"label":"question","text":"what is the difference between mass and weight"}
+{"label":"question","text":"how does a solar panel produce electricity"}
+{"label":"question","text":"what does a database index help with"}
+{"label":"question","text":"why does salt dissolve in water"}
+{"label":"question","text":"how is RAM different from disk storage"}
+{"label":"question","text":"what is the purpose of a software compiler"}
+{"label":"question","text":"how does a thermostat control room temperature"}
+{"label":"question","text":"what causes a rainbow to appear"}
+{"label":"question","text":"what is the difference between a list and a dictionary in Python"}
+{"label":"planning","text":"break this website launch into a checklist"}
+{"label":"planning","text":"create a schedule for finishing this school project"}
+{"label":"planning","text":"what order should these development tasks happen in"}
+{"label":"planning","text":"plan a safe migration to a new database"}
+{"label":"planning","text":"organize these features into release milestones"}
+{"label":"planning","text":"make a weekly plan for preparing a presentation"}
+{"label":"planning","text":"outline the steps for testing a new model"}
+{"label":"planning","text":"help me prioritize this software backlog"}
+{"label":"planning","text":"split this large feature into smaller tasks"}
+{"label":"planning","text":"create a plan for reviewing and merging a pull request"}
+{"label":"troubleshooting","text":"my Python script fails when the input list is empty"}
+{"label":"troubleshooting","text":"the API returns unauthorized after I added the token"}
+{"label":"troubleshooting","text":"the Docker image builds but the container exits immediately"}
+{"label":"troubleshooting","text":"the webpage goes blank after I submit the form"}
+{"label":"troubleshooting","text":"my tests pass locally but fail in continuous integration"}
+{"label":"creative","text":"invent a cooperative puzzle mechanic for a small game"}
+{"label":"creative","text":"write a mystery story premise set inside a lighthouse"}
+{"label":"creative","text":"brainstorm names for a tiny space exploration robot"}
+{"label":"creative","text":"create a fantasy town festival with three unusual traditions"}
+{"label":"creative","text":"design a playful treasure hunt for a school library"}
+{"label":"creative","text":"invent a fictional plant with an unexpected harmless ability"}
+{"label":"creative","text":"come up with a new level idea for a platform game"}
+{"label":"creative","text":"write a character concept for a curious young inventor"}
+{"label":"creative","text":"create an underwater setting for an adventure story"}
+{"label":"creative","text":"think of a surprising but funny detective story twist"}

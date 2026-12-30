@@ -572,6 +572,7 @@ def main() -> None:
     parser.add_argument("--small-eval-data", default="tensorflow_core/data/ori_eval_expanded.jsonl")
     parser.add_argument("--core-epochs", type=int, default=1)
     parser.add_argument("--skip-core", action="store_true", help="Fine-tune only Ori Small and leave Ori Core unchanged.")
+    parser.add_argument("--skip-small", action="store_true", help="Fine-tune only Ori Core and leave Ori Small unchanged.")
     parser.add_argument("--small-epochs", type=int, default=4)
     parser.add_argument("--small-english-epochs", type=int, default=3)
     parser.add_argument("--small-english-max-chars", type=int, default=500_000)
@@ -580,11 +581,15 @@ def main() -> None:
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
 
-    if (not args.skip_core and not 1 <= args.core_epochs <= 2) or not 1 <= args.small_epochs <= 4:
-        raise ValueError("Ori-specific continuation is limited to 1-4 epochs; Core remains limited to 1-2.")
-    if not 1 <= args.small_english_epochs <= 4:
+    if args.skip_core and args.skip_small:
+        raise ValueError("At least one Ori model must be selected for continuation.")
+    if not args.skip_core and not 1 <= args.core_epochs <= 2:
+        raise ValueError("Ori Core continuation is limited to 1-2 epochs.")
+    if not args.skip_small and not 1 <= args.small_epochs <= 4:
+        raise ValueError("Ori Small continuation is limited to 1-4 epochs.")
+    if not args.skip_small and not 1 <= args.small_english_epochs <= 4:
         raise ValueError("English continuation is limited to 1-4 epochs.")
-    if not 50_000 <= args.small_english_max_chars <= 1_000_000:
+    if not args.skip_small and not 50_000 <= args.small_english_max_chars <= 1_000_000:
         raise ValueError("English continuation corpus must be between 50,000 and 1,000,000 characters.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
@@ -602,22 +607,26 @@ def main() -> None:
             epochs=args.core_epochs,
             batch_size=args.batch_size,
         )
-    small_result = train_small(
-        Path(args.small_input_dir),
-        Path(args.small_output_dir),
-        Path(args.small_data),
-        Path(args.small_replay_data),
-        Path(args.small_eval_data),
-        epochs=args.small_epochs,
-        english_epochs=args.small_english_epochs,
-        english_max_chars=args.small_english_max_chars,
-        batch_size=args.batch_size,
-        seed=args.seed,
-    )
+    small_result = None
+    if not args.skip_small:
+        small_result = train_small(
+            Path(args.small_input_dir),
+            Path(args.small_output_dir),
+            Path(args.small_data),
+            Path(args.small_replay_data),
+            Path(args.small_eval_data),
+            epochs=args.small_epochs,
+            english_epochs=args.small_english_epochs,
+            english_max_chars=args.small_english_max_chars,
+            batch_size=args.batch_size,
+            seed=args.seed,
+        )
 
     report = {
         "strategy": "incremental-fine-tuning-from-existing-checkpoints",
         "full_retraining": False,
+        "core_trained": not args.skip_core,
+        "small_trained": not args.skip_small,
         "core": core_result,
         "small": small_result,
     }

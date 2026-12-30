@@ -28,3 +28,33 @@
 {"label":"creative","text":"describe a floating city for a fantasy setting"}
 {"label":"creative","text":"come up with a puzzle based on shadows"}
 {"label":"creative","text":"write a surprising opening line for a short story"}
+{"label":"conversation","text":"can we take a break and return to this later"}
+{"label":"conversation","text":"I wanted to share what I finished this week"}
+{"label":"conversation","text":"let's chat for a minute before working"}
+{"label":"conversation","text":"we can stop here and continue tomorrow"}
+{"label":"conversation","text":"I'm ready to pick up our previous discussion"}
+{"label":"question","text":"why does the sky often look orange near sunset"}
+{"label":"question","text":"what role does a primary key play in a database"}
+{"label":"question","text":"how does photosynthesis help a plant grow"}
+{"label":"question","text":"what is the difference between renewable and nonrenewable energy"}
+{"label":"question","text":"what does an API response status code tell us"}
+{"label":"coding","text":"write a Python function that removes repeated strings while keeping their order"}
+{"label":"coding","text":"create a TypeScript type for a paginated list response"}
+{"label":"coding","text":"add error handling around JSON parsing in JavaScript"}
+{"label":"coding","text":"write a SQL query that returns the newest five records"}
+{"label":"coding","text":"create a React button that accepts an onClick callback"}
+{"label":"planning","text":"plan the steps for moving a project into a new repository"}
+{"label":"planning","text":"make a checklist for reviewing a code change"}
+{"label":"planning","text":"outline a safe release process for a desktop application"}
+{"label":"planning","text":"break a research report into four manageable sections"}
+{"label":"planning","text":"sequence a database migration and include a rollback step"}
+{"label":"troubleshooting","text":"the server becomes slow after the model has loaded"}
+{"label":"troubleshooting","text":"the app still uses old settings after a redeploy"}
+{"label":"troubleshooting","text":"an image uploads but the preview area stays empty"}
+{"label":"troubleshooting","text":"a unit test fails only when the complete suite runs"}
+{"label":"troubleshooting","text":"the package installs but the application cannot import it"}
+{"label":"creative","text":"invent a puzzle room inside an underwater research station"}
+{"label":"creative","text":"design a friendly creature for a forest adventure"}
+{"label":"creative","text":"brainstorm a playful name for a robot that sorts books"}
+{"label":"creative","text":"create a theme for an interactive science museum exhibit"}
+{"label":"creative","text":"write an unexpected ending for a short adventure story"}

@@ -158,9 +158,18 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
     trap 'rm -rf "${CANDIDATE_ROOT}"' EXIT
 
     FINE_TUNE_EXTRA_ARGS=()
+    if [[ "${ORI_FINE_TUNE_SMALL_ONLY:-false}" == "true" \
+          && "${ORI_FINE_TUNE_CORE_ONLY:-false}" == "true" ]]; then
+      echo "ERROR: Choose either Small-only or Core-only continuation, not both."
+      exit 1
+    fi
     if [[ "${ORI_FINE_TUNE_SMALL_ONLY:-false}" == "true" ]]; then
       FINE_TUNE_EXTRA_ARGS+=(--skip-core)
       echo "Small-only continuation requested; Ori Core weights will remain untouched."
+    fi
+    if [[ "${ORI_FINE_TUNE_CORE_ONLY:-false}" == "true" ]]; then
+      FINE_TUNE_EXTRA_ARGS+=(--skip-small)
+      echo "Core-only continuation requested; Ori Small weights will remain untouched."
     fi
 
     SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"
@@ -188,21 +197,27 @@ if [[ -n "${ORI_FINE_TUNE_REVISION:-}" ]]; then
       --summary "${CANDIDATE_ROOT}/fine-tune-summary.json" \
       "${FINE_TUNE_EXTRA_ARGS[@]}"
 
-    if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
-          || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
-          || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
-      echo "ERROR: Ori Small fine-tuning did not produce a complete candidate artifact set."
-      exit 1
+    if [[ "${ORI_FINE_TUNE_CORE_ONLY:-false}" != "true" ]]; then
+      if [[ ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/config.json" \
+            || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/ori_tokenizer.model" \
+            || ! -f "${CANDIDATE_ROOT}/artifacts/ori-small/model.weights.h5" ]]; then
+        echo "ERROR: Ori Small fine-tuning did not produce a complete candidate artifact set."
+        exit 1
+      fi
     fi
 
-    echo "Ori Small evaluation completed; installing the accepted candidate or original checkpoint..."
+    echo "Installing accepted candidates and preserving all skipped model checkpoints..."
     if [[ -f "${CANDIDATE_ROOT}/models/ori_core.keras" ]]; then
       cp "${CANDIDATE_ROOT}/models/ori_core.keras" "${CORE_MODEL}"
     else
       echo "Ori Core was intentionally left unchanged."
     fi
-    rm -rf "${LM_DIR}"
-    cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
+    if [[ "${ORI_FINE_TUNE_CORE_ONLY:-false}" != "true" ]]; then
+      rm -rf "${LM_DIR}"
+      cp -a "${CANDIDATE_ROOT}/artifacts/ori-small" "${LM_DIR}"
+    else
+      echo "Ori Small was intentionally left unchanged."
+    fi
     cache_base_models
 
     mkdir -p "$(dirname "${FINE_TUNE_MARKER}")"
