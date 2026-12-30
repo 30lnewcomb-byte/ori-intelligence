@@ -85,7 +85,7 @@ class SmallBMentorReviewTests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://small-b.example/v1/chat")
         self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
         payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["max_tokens"], 72)
+        self.assertEqual(payload["max_tokens"], 64)
         self.assertEqual(payload["temperature"], 0.15)
         self.assertIn("ORI Small B", payload["messages"][0]["content"])
 
@@ -117,9 +117,9 @@ class SmallBMentorReviewTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         user_content = payload["messages"][1]["content"]
         submitted = json.loads(user_content.split("\n", 1)[1])
-        self.assertEqual(len(submitted["task"]), 220)
-        self.assertEqual(len(submitted["reference"]), 220)
-        self.assertEqual(len(submitted["small_a_answer"]), 220)
+        self.assertEqual(len(submitted["task"]), 120)
+        self.assertEqual(len(submitted["reference"]), 120)
+        self.assertEqual(len(submitted["small_a_answer"]), 120)
         self.assertEqual(submitted["metrics"]["diagnostic_flags"], ["low_reference_overlap"])
         self.assertLess(len(user_content), 1100)
 
