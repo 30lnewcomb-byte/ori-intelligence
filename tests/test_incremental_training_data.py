@@ -36,7 +36,7 @@ class IncrementalTrainingDataTests(unittest.TestCase):
             " ".join(row["text"].split()).casefold()
             for row in evaluation_rows
         }
-        self.assertEqual(len(evaluation_rows), 30)
+        self.assertEqual(len(evaluation_rows), 60)
         self.assertEqual(len(evaluation_prompts), len(evaluation_rows))
         self.assertTrue(training_prompts.isdisjoint(evaluation_prompts))
         labels = {row["label"] for row in evaluation_rows}
@@ -46,7 +46,16 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         )
         self.assertEqual(
             {label: sum(row["label"] == label for row in evaluation_rows) for label in labels},
-            {label: 5 for label in labels},
+            {label: 10 for label in labels},
+        )
+
+    def test_core_incremental_training_is_balanced_across_six_labels(self):
+        rows = read_rows("ori_core_incremental.jsonl")
+        labels = {"conversation", "question", "coding", "planning", "troubleshooting", "creative"}
+        self.assertEqual(len(rows), 126)
+        self.assertEqual(
+            {label: sum(row["label"] == label for row in rows) for label in labels},
+            {label: 21 for label in labels},
         )
 
     def test_small_examples_use_the_existing_chat_format(self):
@@ -112,6 +121,9 @@ class IncrementalTrainingDataTests(unittest.TestCase):
         script = (ROOT / "render-build.sh").read_text(encoding="utf-8")
         self.assertIn("ORI_FINE_TUNE_SMALL_ONLY", script)
         self.assertIn("FINE_TUNE_EXTRA_ARGS+=(--skip-core)", script)
+        self.assertIn("ORI_FINE_TUNE_CORE_ONLY", script)
+        self.assertIn("FINE_TUNE_EXTRA_ARGS+=(--skip-small)", script)
+        self.assertIn("Ori Small was intentionally left unchanged.", script)
         self.assertIn('SMALL_TRAINING_DATA="${CANDIDATE_ROOT}/ori-small-training.jsonl"', script)
         self.assertIn("cat tensorflow_core/data/ori_small_incremental.jsonl", script)
         self.assertIn("ori_small_curated_v2.jsonl", script)
