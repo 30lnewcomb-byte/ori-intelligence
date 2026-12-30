@@ -1,0 +1,54 @@
+# Ori Small B — independent free-tier worker and secure main-service wiring.
+# Existing production service is deliberately declared by its exact name so
+# the Blueprint plan can adopt it without replacing its accepted checkpoints.
+
+envVarGroups:
+  - name: ori-small-b-transfer
+    envVars:
+      - key: ORI_SMALL_B_TRANSFER_SECRET
+        generateValue: true
+
+services:
+  - type: web
+    name: ori-intelligence-main
+    runtime: python
+    repo: https://github.com/30lnewcomb-byte/ori-intelligence
+    branch: main
+    region: ohio
+    plan: free
+    buildCommand: bash render-build.sh
+    startCommand: uvicorn runtime:app --host 0.0.0.0 --port $PORT
+    autoDeployTrigger: commit
+    envVars:
+      - fromGroup: ori-small-b-transfer
+      - key: ORI_SMALL_B_URL
+        fromService:
+          name: ori-small-b
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: ORI_SMALL_B_API_KEY
+        fromService:
+          name: ori-small-b
+          type: web
+          envVarKey: ORI_INTELLIGENCE_API_KEY
+
+  - type: web
+    name: ori-small-b
+    runtime: python
+    repo: https://github.com/30lnewcomb-byte/ori-intelligence
+    branch: ori-small-b-blueprint-wiring
+    region: ohio
+    plan: free
+    buildCommand: bash render-small-b-build.sh
+    startCommand: uvicorn small_b_runtime:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    renderSubdomainPolicy: enabled
+    envVars:
+      - fromGroup: ori-small-b-transfer
+      - key: ORI_INTELLIGENCE_API_KEY
+        generateValue: true
+      - key: ORI_LM_DIR
+        value: artifacts/ori-small-b
+      - key: ORI_SMALL_B_SOURCE_URL
+        value: https://ori-intelligence-migration.onrender.com/internal/ori-small/artifact
