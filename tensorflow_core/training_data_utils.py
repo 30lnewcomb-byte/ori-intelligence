@@ -123,6 +123,19 @@ def generation_quality_improved(
     )
 
 
+def validate_small_learning_rate(value: float) -> float:
+    """Validate a conservative incremental learning rate for Ori Small."""
+    try:
+        rate = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Ori Small learning rate must be a finite number.") from exc
+    if not math.isfinite(rate) or not 1e-7 <= rate <= 5e-6:
+        raise ValueError(
+            "Ori Small learning rate must be between 1e-7 and 5e-6."
+        )
+    return rate
+
+
 def balanced_replay_count(new_count: int, available_replay_count: int) -> int:
     """Use as much clean replay as available, capped at the new-example count."""
     if new_count < 0 or available_replay_count < 0:
