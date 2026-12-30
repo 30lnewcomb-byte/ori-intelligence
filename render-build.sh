@@ -268,7 +268,7 @@ if [[ "${ORI_TRAIN_SPECIALISTS:-false}" == "true" ]]; then
       if [[ "${ORI_SPECIALIST_WORKER:-coder}" == "3d" ]]; then
         echo "WARNING: Ori 3D did not pass its geometry quality gate."
         echo "No new 3D weights were cached; the worker remains unavailable."
-        rm -rf artifacts/ori-3d
+        echo "Leaving any previously cached Ori 3D checkpoint untouched after rejection."
         mkdir -p "$(dirname "${SPECIALIST_FAILURE_MARKER}")"
         printf '%s\n' "${SPECIALIST_REVISION}" > "${SPECIALIST_FAILURE_MARKER}"
       elif [[ "${ORI_SPECIALIST_WORKER:-coder}" == "all" ]]; then
