@@ -1,79 +1,70 @@
-# Ori Intelligence Architecture
+# Ori Intelligence and its training mentor
 
-## Core decision
-
-Ori's **TensorFlow model is the primary AI model**.
-
-TensorFlow is the machine-learning framework used to build, train, evaluate, and run that model. The model itself is Ori's learned intelligence.
-
-Alongside it, Ori will have a smaller **Mentor** language model. The Mentor is not the replacement for Ori's core model. It is a supporting intelligence layer that is especially good at language-model tasks and can help the core model interpret, structure, evaluate, and communicate complex work.
-
-## Mental model
-
-Think of the relationship like a parent helping a toddler:
-
-- The TensorFlow model is the developing core intelligence.
-- The Mentor has stronger language/task-structuring abilities and helps the core intelligence where it is currently weak.
-- The orchestrator coordinates both.
-- Evaluation determines whether changes actually improve the core model.
-
-The analogy describes assistance, not unrestricted control. The Mentor must not silently overwrite the core model or become the authority that decides its own correctness.
+Ori's TensorFlow models are the primary intelligence. **Ori Small A** is the main
+small language model. **Ori Small B** is a separate, larger five-layer model that
+serves as Small A's internal training mentor.
 
 ## Responsibilities
 
-### TensorFlow core
+### Small A
+- Generates the normal Small language-model responses.
+- Is trained and evaluated on its own checkpoint.
+- Can only be replaced by a candidate that passes the existing loss, generation,
+  and greeting-quality gates.
 
-The core model is responsible for Ori's primary learned behavior. Its architecture, training data, objectives, and capabilities will evolve over time.
+### Small B — training mentor
+- Is trained more intensively on Ori-specific conversation, answer review,
+  error identification, uncertainty, and teaching-target examples.
+- Reviews a small, bounded number of weak Small A candidate answers.
+- Compares each answer with the held-out reference and reports a verdict,
+  concrete issue, and one suggested teaching target.
+- Produces advisory feedback only. A human must approve new examples before
+  they enter Small A's training data.
 
-### Mentor
+Small B has its own five-layer checkpoint and authenticated HTTPS service.
+It does not receive tool schemas, execute tools, edit training files, write
+Small A's weights, or decide whether either model is promoted.
 
-The Mentor can assist with:
-
-- language understanding and reformulation
-- task decomposition
-- structured planning assistance
-- explaining tool results to the core model
-- identifying ambiguity or uncertainty
-- generating candidate responses or plans for evaluation
-- evaluating outputs against defined criteria
-- helping construct training/evaluation examples
-
-### Orchestrator
-
-The orchestrator decides when and how the two models interact. It also connects intelligence to memory, tools, sandbox execution, permissions, and user-facing responses.
-
-### Evaluation
-
-Candidate changes must be evaluated independently. Mentor feedback can be one signal, but it is not sufficient by itself to promote a model.
-
-A future promotion path should look like:
+## Training and promotion flow
 
 ```text
-Training data
-    ↓
-Candidate TensorFlow model
-    ↓
-Automated benchmarks
-    ↓
-Mentor-assisted evaluation
-    ↓
-Regression / safety checks
-    ↓
-Sandbox testing
-    ↓
-Human approval when required
-    ↓
-Promotion
+Small B's own checkpoint
+        |
+        v
+Ori-specific + mentor-skill training
+        |
+        v
+B-specific held-out mentor benchmark
+        |
+        v
+B's independent quality gates
+        |
+        +----> accepted B checkpoint only
+
+Small A candidate
+        |
+        v
+Independent held-out evaluation
+        |
+        v
+Small B advisory review
+        |
+        v
+Human review of proposed teaching targets
+        |
+        v
+Curated Small A training examples
+        |
+        v
+Small A's independent quality gates
 ```
 
-## Replaceability
+A's and B's checkpoints are never shared during fine-tuning. B's advice is
+never treated as ground truth. If B is offline or produces no usable review,
+Small A's evaluation continues without it.
 
-The Mentor should be accessed through a stable internal interface so its underlying model can be replaced later without redesigning Ori's core architecture.
+## Retired service
 
-The same principle applies to the TensorFlow model: the orchestration layer should not assume one permanent model architecture.
-
-## Long-term learning
-
-Ori may eventually support continuous improvement, but production self-modification must be gated by evaluation. A model should never promote itself merely because it believes it improved.
-
-The goal is **self-improvement with evidence**, not uncontrolled self-modification.
+The separate Qwen-based `ori-mentor` service is retired and should remain
+suspended. Training reviews now use the existing authenticated Ori Small B
+service. No Qwen mentor dependency is required.
