@@ -20,7 +20,7 @@ class FakeResponse:
         return json.dumps(self.payload).encode("utf-8")
 
 
-class MentorReviewTests(unittest.TestCase):
+class SmallBMentorReviewTests(unittest.TestCase):
     def setUp(self):
         self.details = [
             {
@@ -30,6 +30,7 @@ class MentorReviewTests(unittest.TestCase):
                 "token_f1": 0.0,
                 "usable": True,
                 "finish_reason": "stop",
+                "diagnostics": {"flags": ["low_reference_overlap"]},
             },
             {
                 "prompt": "What is 3 + 3?",
@@ -55,39 +56,40 @@ class MentorReviewTests(unittest.TestCase):
                 result = review_candidate_outputs(self.details)
         open_url.assert_not_called()
         self.assertFalse(result["enabled"])
-        self.assertFalse(result["attempted"])
+        self.assertEqual(result["reviewer"], "ori-small-b")
 
-    def test_reviews_only_bounded_weakest_outputs(self):
-        fake_payload = {
-            "choices": [{"message": {"content": "The answer is incorrect; 4 is correct."}}]
-        }
+    def test_reviews_only_bounded_weakest_outputs_through_small_b_api(self):
         env = {
-            "ORI_MENTOR_ENABLED": "true",
-            "ORI_MENTOR_BASE_URL": "https://mentor.example/v1",
-            "ORI_MENTOR_API_KEY": "test-secret",
-            "ORI_MENTOR_MAX_REVIEWS": "2",
+            "ORI_SMALL_B_MENTOR_ENABLED": "true",
+            "ORI_SMALL_B_URL": "https://small-b.example",
+            "ORI_SMALL_B_API_KEY": "test-secret",
+            "ORI_SMALL_B_MENTOR_MAX_REVIEWS": "2",
         }
         with patch.dict(os.environ, env, clear=True):
             with patch(
                 "tensorflow_core.mentor_review.urlopen",
-                return_value=FakeResponse(fake_payload),
+                return_value=FakeResponse({"content": "Verdict: incorrect. Teaching target: verify arithmetic."}),
             ) as open_url:
                 result = review_candidate_outputs(self.details)
 
+        self.assertEqual(result["reviewer"], "ori-small-b")
         self.assertEqual(result["requested_reviews"], 2)
         self.assertEqual(result["completed_reviews"], 2)
         self.assertFalse(result["reviews"][0]["usable"])
-        self.assertEqual(result["policy"], "advisory_only_not_added_to_training_data_and_does_not_affect_acceptance")
+        self.assertEqual(
+            result["policy"],
+            "advisory_only_human_review_required_no_training_write_no_checkpoint_authority",
+        )
         self.assertEqual(open_url.call_count, 2)
         request = open_url.call_args_list[0].args[0]
-        self.assertEqual(request.full_url, "https://mentor.example/v1/chat/completions")
+        self.assertEqual(request.full_url, "https://small-b.example/v1/chat")
         self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
-        request_payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(request_payload["max_tokens"], 48)
-        self.assertEqual(request_payload["temperature"], 0.15)
-        self.assertEqual(request_payload["presence_penalty"], 0.3)
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["max_tokens"], 64)
+        self.assertEqual(payload["temperature"], 0.15)
+        self.assertIn("Ori Small B", payload["messages"][0]["content"])
 
-    def test_large_candidate_fields_are_trimmed_to_the_free_tier_context_budget(self):
+    def test_large_candidate_fields_are_trimmed(self):
         detail = {
             "prompt": "P" * 8000,
             "expected": "E" * 8000,
@@ -95,20 +97,18 @@ class MentorReviewTests(unittest.TestCase):
             "token_f1": 0.0,
             "usable": False,
             "finish_reason": "length",
+            "diagnostics": {"flags": ["low_reference_overlap"]},
         }
         env = {
-            "ORI_MENTOR_ENABLED": "true",
-            "ORI_MENTOR_BASE_URL": "https://mentor.example/v1",
-            "ORI_MENTOR_API_KEY": "test-secret",
-            "ORI_MENTOR_MAX_REVIEWS": "1",
-        }
-        fake_payload = {
-            "choices": [{"message": {"content": "Advisory review."}}]
+            "ORI_SMALL_B_MENTOR_ENABLED": "true",
+            "ORI_SMALL_B_URL": "https://small-b.example",
+            "ORI_SMALL_B_API_KEY": "test-secret",
+            "ORI_SMALL_B_MENTOR_MAX_REVIEWS": "1",
         }
         with patch.dict(os.environ, env, clear=True):
             with patch(
                 "tensorflow_core.mentor_review.urlopen",
-                return_value=FakeResponse(fake_payload),
+                return_value=FakeResponse({"content": "Advisory review."}),
             ) as open_url:
                 result = review_candidate_outputs([detail])
 
@@ -117,13 +117,14 @@ class MentorReviewTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         user_content = payload["messages"][1]["content"]
         submitted = json.loads(user_content.split("\n", 1)[1])
-        self.assertEqual(len(submitted["evaluation_prompt"]), 260)
-        self.assertEqual(len(submitted["reference_answer"]), 260)
-        self.assertEqual(len(submitted["ori_answer"]), 260)
+        self.assertEqual(len(submitted["task"]), 120)
+        self.assertEqual(len(submitted["reference"]), 120)
+        self.assertEqual(len(submitted["small_a_answer"]), 120)
+        self.assertEqual(submitted["metrics"]["diagnostic_flags"], ["low_reference_overlap"])
         self.assertLess(len(user_content), 1100)
 
-    def test_missing_credentials_is_reported_without_network(self):
-        with patch.dict(os.environ, {"ORI_MENTOR_ENABLED": "true"}, clear=True):
+    def test_missing_small_b_credentials_is_reported_without_network(self):
+        with patch.dict(os.environ, {"ORI_SMALL_B_MENTOR_ENABLED": "true"}, clear=True):
             with patch("tensorflow_core.mentor_review.urlopen") as open_url:
                 result = review_candidate_outputs(self.details)
         open_url.assert_not_called()
@@ -133,10 +134,10 @@ class MentorReviewTests(unittest.TestCase):
 
     def test_service_failure_is_non_fatal_and_credentials_are_not_reported(self):
         env = {
-            "ORI_MENTOR_ENABLED": "true",
-            "ORI_MENTOR_BASE_URL": "https://mentor.example/v1",
-            "ORI_MENTOR_API_KEY": "never-print-this",
-            "ORI_MENTOR_MAX_REVIEWS": "1",
+            "ORI_SMALL_B_MENTOR_ENABLED": "true",
+            "ORI_SMALL_B_URL": "https://small-b.example",
+            "ORI_SMALL_B_API_KEY": "never-print-this",
+            "ORI_SMALL_B_MENTOR_MAX_REVIEWS": "1",
         }
         with patch.dict(os.environ, env, clear=True):
             with patch(

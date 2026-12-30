@@ -15,20 +15,7 @@ echo "Installing Ori Intelligence runtime dependencies..."
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
-# Optional one-shot live check of the isolated mentor API. This is deliberately
-# non-fatal and never starts training or exposes the service credential.
-if [[ "${ORI_MENTOR_SMOKE_TEST:-false}" == "true" ]]; then
-  echo "Running one-shot authenticated Ori Mentor inference check..."
-  python scripts/mentor_smoke_test.py
-fi
-
-# Run the six hand-written mentor quality cases only when explicitly requested.
-# This produces advisory benchmark logs only; it never touches training data.
-if [[ "${ORI_MENTOR_BENCHMARK:-false}" == "true" ]]; then
-  echo "Running the bounded six-case Ori Mentor quality benchmark..."
-  python scripts/mentor_quality_benchmark.py
-fi
-
+# Small A uses the authenticated Small B model as its optional training mentor.
 # A full rebuild is intentionally blocked unless a second, explicit safety
 # switch is also supplied. Incremental fine-tuning is the normal improvement
 # path and never calls the from-scratch trainers.

@@ -285,6 +285,7 @@ def train_small(
     batch_size: int,
     seed: int,
     learning_rate: float,
+    require_mentor_improvement: bool = False,
 ) -> dict[str, Any]:
     required = [
         base_dir / "config.json",
@@ -353,6 +354,14 @@ def train_small(
         generation_quality(model, tokenizer, greeting_eval_rows)
         if greeting_eval_rows else None
     )
+    mentor_eval_rows = [
+        row for row in language_eval_rows
+        if row.get("evaluation_group") == "mentor"
+    ]
+    baseline_mentor_generation = (
+        generation_quality(model, tokenizer, mentor_eval_rows)
+        if mentor_eval_rows else None
+    )
 
     english_characters = sum(map(len, english_texts))
     if english_epochs > 0:
@@ -419,6 +428,17 @@ def train_small(
         generation_quality(model, tokenizer, greeting_eval_rows)
         if greeting_eval_rows else None
     )
+    candidate_mentor_generation = (
+        generation_quality(model, tokenizer, mentor_eval_rows)
+        if mentor_eval_rows else None
+    )
+    mentor_generation_improved = (
+        generation_quality_improved(
+            baseline_mentor_generation,
+            candidate_mentor_generation,
+        )
+        if mentor_eval_rows else not require_mentor_improvement
+    )
     greeting_generation_improved = (
         generation_quality_improved(
             baseline_greeting_generation,
@@ -440,6 +460,7 @@ def train_small(
         and candidate_loss < baseline_loss
         and generation_improved
         and greeting_generation_improved
+        and (mentor_generation_improved or not require_mentor_improvement)
     )
     if accepted:
         model.save_weights(output_dir / "model.weights.h5")
@@ -495,6 +516,11 @@ def train_small(
         "baseline_greeting_generation_quality": baseline_greeting_generation,
         "candidate_greeting_generation_quality": candidate_greeting_generation,
         "greeting_generation_improved": bool(greeting_generation_improved),
+        "mentor_evaluation_examples": len(mentor_eval_rows),
+        "baseline_mentor_generation_quality": baseline_mentor_generation,
+        "candidate_mentor_generation_quality": candidate_mentor_generation,
+        "mentor_generation_improved": bool(mentor_generation_improved),
+        "mentor_generation_required_for_acceptance": bool(require_mentor_improvement),
         "mentor_review": mentor_review,
         "mentor_feedback_affects_checkpoint_acceptance": False,
         "generation_evaluation": {
