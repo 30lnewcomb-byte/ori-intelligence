@@ -8,9 +8,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /models \
     && curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
-      "https://huggingface.co/gguf/Qwen3.5-0.8B-GGUF/resolve/a314847/qwen3.5-0.8b-Q2_K.gguf" \
+      "https://huggingface.co/Majipa/Qwen3.5-0.8B-GGUF/resolve/2fc06364715b967f1860aea9cf38778875588b17/Qwen3.5-0.8B-IQ2_S.gguf" \
       --output /models/ori-mentor.gguf \
-    && test "$(stat -c '%s' /models/ori-mentor.gguf)" -ge 400000000
+    && test "$(stat -c '%s' /models/ori-mentor.gguf)" -ge 350000000
 
 # Pinned llama.cpp image includes Qwen3.5 GGUF support.
 FROM ghcr.io/ggml-org/llama.cpp:server-b13642
@@ -21,4 +21,4 @@ EXPOSE 10000
 # Render Free has 512 MB RAM. This deliberately starts with a small context,
 # one request slot, one CPU thread, small batches, and no built-in web UI.
 # The required LLAMA_API_KEY environment variable enables bearer-token auth.
-CMD ["-m", "/models/ori-mentor.gguf", "--alias", "ori-mentor", "--host", "0.0.0.0", "--port", "10000", "--ctx-size", "512", "--n-predict", "96", "--threads", "1", "--threads-http", "1", "--batch-size", "16", "--ubatch-size", "16", "--parallel", "1", "--jinja", "--reasoning", "off", "--reasoning-budget", "0", "--no-webui", "--no-warmup", "--no-cache-prompt"]
+CMD ["-m", "/models/ori-mentor.gguf", "--alias", "ori-mentor", "--host", "0.0.0.0", "--port", "10000", "--ctx-size", "384", "--n-predict", "48", "--threads", "1", "--threads-http", "1", "--batch-size", "8", "--ubatch-size", "8", "--parallel", "1", "--jinja", "--reasoning", "off", "--reasoning-budget", "0", "--no-webui", "--no-warmup", "--no-cache-prompt"]
