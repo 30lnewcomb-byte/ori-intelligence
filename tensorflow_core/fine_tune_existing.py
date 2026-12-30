@@ -39,6 +39,7 @@ try:
         generation_quality_improved,
         balanced_replay_count,
         split_small_evaluation_rows,
+        validate_small_learning_rate,
     )
 except ImportError:
     from tensorflow_core.training_data_utils import (
@@ -46,6 +47,7 @@ except ImportError:
         generation_quality_improved,
         balanced_replay_count,
         split_small_evaluation_rows,
+        validate_small_learning_rate,
     )
 
 
@@ -282,6 +284,7 @@ def train_small(
     english_max_chars: int,
     batch_size: int,
     seed: int,
+    learning_rate: float,
 ) -> dict[str, Any]:
     required = [
         base_dir / "config.json",
@@ -396,7 +399,7 @@ def train_small(
     )
     model.compile(
         optimizer=tf.keras.optimizers.AdamW(
-            learning_rate=5e-6,
+            learning_rate=learning_rate,
             weight_decay=1e-5,
             clipnorm=0.5,
         ),
@@ -471,7 +474,7 @@ def train_small(
         "english_replay_sequences": int(english_replay_count),
         "english_replay_to_ori_sequence_ratio": english_replay_count / max(len(ori_x), 1),
         "training_sequences": int(len(train_x)),
-        "learning_rate": 5e-6,
+        "learning_rate": learning_rate,
         "training_data_filter": filtering_stats,
         "sequence_length": context,
         "ori_epochs_completed": len(history.history.get("loss", [])),
@@ -630,6 +633,12 @@ def main() -> None:
     parser.add_argument("--small-english-epochs", type=int, default=3)
     parser.add_argument("--small-english-max-chars", type=int, default=500_000)
     parser.add_argument("--batch-size", type=int, default=2)
+    parser.add_argument(
+        "--small-learning-rate",
+        type=float,
+        default=5e-6,
+        help="Conservative Ori Small learning rate (1e-7 through 5e-6).",
+    )
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args()
@@ -650,6 +659,7 @@ def main() -> None:
         raise ValueError("Enabled English continuation corpus must be between 50,000 and 1,000,000 characters.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Incremental fine-tuning batch size must be between 1 and 4.")
+    small_learning_rate = validate_small_learning_rate(args.small_learning_rate)
 
     random.seed(args.seed)
     tf.keras.utils.set_random_seed(args.seed)
@@ -677,6 +687,7 @@ def main() -> None:
             english_max_chars=args.small_english_max_chars,
             batch_size=args.batch_size,
             seed=args.seed,
+            learning_rate=small_learning_rate,
         )
 
     report = {
