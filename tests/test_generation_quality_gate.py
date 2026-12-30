@@ -1,6 +1,9 @@
 import unittest
 
-from tensorflow_core.training_data_utils import generation_quality_improved
+from tensorflow_core.training_data_utils import (
+    generation_quality_improved,
+    split_small_evaluation_rows,
+)
 
 
 class GenerationQualityGateTests(unittest.TestCase):
@@ -37,6 +40,33 @@ class GenerationQualityGateTests(unittest.TestCase):
             "usable_rate": 0.9,
         }
         self.assertFalse(generation_quality_improved(self.baseline, candidate))
+
+
+class EvaluationModeSplitTests(unittest.TestCase):
+    def test_defaults_unmarked_rows_to_language_and_separates_orchestration(self):
+        language = {"prompt": "Explain recursion.", "expected": "A function calls itself."}
+        tool = {
+            "prompt": "Pause the printer.",
+            "expected": '{"intent":"printer_pause"}',
+            "evaluation_mode": "orchestration",
+        }
+
+        language_rows, orchestration_rows = split_small_evaluation_rows([language, tool])
+
+        self.assertEqual(language_rows, [language])
+        self.assertEqual(orchestration_rows, [tool])
+
+    def test_rejects_unknown_evaluation_mode(self):
+        with self.assertRaises(ValueError):
+            split_small_evaluation_rows([
+                {"prompt": "Question", "expected": "Answer", "evaluation_mode": "unknown"}
+            ])
+
+    def test_requires_at_least_one_language_example(self):
+        with self.assertRaises(ValueError):
+            split_small_evaluation_rows([
+                {"prompt": "Action", "expected": "{}", "evaluation_mode": "orchestration"}
+            ])
 
 
 if __name__ == "__main__":
