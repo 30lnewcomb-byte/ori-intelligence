@@ -24,6 +24,7 @@ from tensorflow_core.voice_client import (
     request_voice_audio,
     voice_service_configured,
 )
+from tensorflow_core.greeting_response import greeting_response_for
 
 
 APP_VERSION = "0.2.0"
@@ -667,8 +668,6 @@ def predict(payload: PredictRequest, _: None = Depends(require_api_key)) -> Pred
 
 @app.post("/v1/chat")
 def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, Any]:
-    if not _MODEL_DEPENDENCIES_READY:
-        raise HTTPException(status_code=503, detail="Ori's TensorFlow runtime is still initializing.")
     if not any(message.role == "user" and message.content.strip() for message in payload.messages):
         raise HTTPException(status_code=400, detail="At least one non-empty user message is required.")
 
@@ -680,6 +679,31 @@ def chat(payload: ChatRequest, _: None = Depends(require_api_key)) -> dict[str, 
         ),
         "",
     )
+
+    # A greeting-only input is deterministic Core behavior, not an LM sample.
+    # This tiny allowlist is safe to serve even while TensorFlow is still loading.
+    greeting_started = time.perf_counter()
+    greeting = greeting_response_for(latest_user)
+    if greeting is not None:
+        greeting_tokens = len(re.findall(r"[a-z0-9]+", greeting.casefold()))
+        record_model_profile(
+            "ori-core-greeting",
+            (time.perf_counter() - greeting_started) * 1000,
+            greeting_tokens,
+            True,
+        )
+        return {
+            "content": greeting,
+            "model": "ori-core",
+            "version": APP_VERSION,
+            "worker": "greeting-handler",
+            "finish_reason": "greeting",
+            "tool_calls": [],
+        }
+
+    if not _MODEL_DEPENDENCIES_READY:
+        raise HTTPException(status_code=503, detail="Ori's TensorFlow runtime is still initializing.")
+
     specialized_started = time.perf_counter()
     specialized = (
         None
