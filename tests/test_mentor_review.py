@@ -82,6 +82,45 @@ class MentorReviewTests(unittest.TestCase):
         request = open_url.call_args_list[0].args[0]
         self.assertEqual(request.full_url, "https://mentor.example/v1/chat/completions")
         self.assertEqual(request.get_header("Authorization"), "Bearer test-secret")
+        request_payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(request_payload["max_tokens"], 48)
+        self.assertEqual(request_payload["temperature"], 0.15)
+        self.assertEqual(request_payload["presence_penalty"], 0.3)
+
+    def test_large_candidate_fields_are_trimmed_to_the_free_tier_context_budget(self):
+        detail = {
+            "prompt": "P" * 8000,
+            "expected": "E" * 8000,
+            "generated": "G" * 8000,
+            "token_f1": 0.0,
+            "usable": False,
+            "finish_reason": "length",
+        }
+        env = {
+            "ORI_MENTOR_ENABLED": "true",
+            "ORI_MENTOR_BASE_URL": "https://mentor.example/v1",
+            "ORI_MENTOR_API_KEY": "test-secret",
+            "ORI_MENTOR_MAX_REVIEWS": "1",
+        }
+        fake_payload = {
+            "choices": [{"message": {"content": "Advisory review."}}]
+        }
+        with patch.dict(os.environ, env, clear=True):
+            with patch(
+                "tensorflow_core.mentor_review.urlopen",
+                return_value=FakeResponse(fake_payload),
+            ) as open_url:
+                result = review_candidate_outputs([detail])
+
+        self.assertEqual(result["completed_reviews"], 1)
+        request = open_url.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        user_content = payload["messages"][1]["content"]
+        submitted = json.loads(user_content.split("\\n", 1)[1])
+        self.assertEqual(len(submitted["evaluation_prompt"]), 260)
+        self.assertEqual(len(submitted["reference_answer"]), 260)
+        self.assertEqual(len(submitted["ori_answer"]), 260)
+        self.assertLess(len(user_content), 1100)
 
     def test_missing_credentials_is_reported_without_network(self):
         with patch.dict(os.environ, {"ORI_MENTOR_ENABLED": "true"}, clear=True):
