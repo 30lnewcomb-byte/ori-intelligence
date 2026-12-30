@@ -342,6 +342,14 @@ def train_small(
 
     baseline_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     baseline_generation = generation_quality(model, tokenizer, language_eval_rows)
+    greeting_eval_rows = [
+        row for row in language_eval_rows
+        if row.get("evaluation_group") == "greeting"
+    ]
+    baseline_greeting_generation = (
+        generation_quality(model, tokenizer, greeting_eval_rows)
+        if greeting_eval_rows else None
+    )
 
     english_characters = sum(map(len, english_texts))
     if english_epochs > 0:
@@ -404,29 +412,10 @@ def train_small(
     )
     candidate_loss = lm_eval_loss(model, eval_x, eval_y, config.pad_id)
     candidate_generation = generation_quality(model, tokenizer, language_eval_rows)
-    greeting_eval_rows = [
-        row for row in language_eval_rows
-        if row.get("evaluation_group") == "greeting"
-    ]
-    if greeting_eval_rows:
-        # Evaluate the original and candidate checkpoints on exactly the same
-        # focused greeting prompts, using independent model instances.
-        baseline_greeting_model = OriLanguageModel(
-            config, name="ori_greeting_baseline"
-        )
-        baseline_greeting_model(tf.zeros(
-            (1, min(2, config.context_length)), dtype=tf.int32
-        ))
-        baseline_greeting_model.load_weights(required[2])
-        baseline_greeting_generation = generation_quality(
-            baseline_greeting_model, tokenizer, greeting_eval_rows
-        )
-        candidate_greeting_generation = generation_quality(
-            model, tokenizer, greeting_eval_rows
-        )
-    else:
-        baseline_greeting_generation = None
-        candidate_greeting_generation = None
+    candidate_greeting_generation = (
+        generation_quality(model, tokenizer, greeting_eval_rows)
+        if greeting_eval_rows else None
+    )
     # The optional mentor only reviews weak candidate answers for the report.
     # Its feedback never enters training tensors or the checkpoint acceptance gate.
     mentor_review = review_candidate_outputs(candidate_generation["details"])
@@ -448,7 +437,10 @@ def train_small(
         "model": "ori-small",
         "started_from_existing_weights": True,
         "tokenizer_rebuilt": False,
-        "english_source": "Standard Ebooks public-domain editions; CC0 contribution metadata verified",
+        "english_source": (
+            "Standard Ebooks public-domain editions; CC0 contribution metadata verified"
+            if english_epochs > 0 else "disabled for Ori-focused continuation"
+        ),
         "english_continuation_enabled": english_epochs > 0,
         "english_passages": len(english_texts),
         "english_characters": english_characters,
