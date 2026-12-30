@@ -64,7 +64,7 @@ class OriGreetingDatasetTests(unittest.TestCase):
     def test_render_build_includes_the_greeting_dataset(self):
         build_script = BUILD_SCRIPT_PATH.read_text(encoding="utf-8")
         self.assertIn(
-            'cat tensorflow_core/data/ori_small_greeting_training.jsonl >> "${SMALL_TRAINING_DATA}"',
+            'cat tensorflow_core/data/ori_small_greeting_training.jsonl > "${SMALL_TRAINING_DATA}"',
             build_script,
         )
 
