@@ -227,4 +227,4 @@ until startup memory and model readiness have been verified.
 
 ## Specialist fine-tuning
 
-Ori Coder and Ori 3D specialists start from the cached, pretrained Ori Small checkpoint. They reuse its tokenizer, model configuration, and learned weights before task-specific training; a specialist is not trained from random initialization. Ori 3D is only cached and loaded when held-out prompts produce exact, compiler-valid reference geometry for at least 70% of tests. A failed quality gate leaves the worker unavailable and preserves the previously cached base artifacts.
+Ori Coder and Ori 3D are bootstrapped from the cached Ori Small checkpoint, then continue from their own last accepted specialist checkpoints on later revisions. Both use the shared Ori Small tokenizer and keep independent weights. Candidates are promoted only after held-out loss improves; Ori Coder must also improve generation quality without reducing readability, while Ori 3D must additionally produce exact, compiler-valid reference geometry for at least 70% of held-out tests. Failed candidates never overwrite a previously accepted worker.
