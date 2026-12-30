@@ -32,7 +32,7 @@ python tensorflow_core/train_ori.py --data tensorflow_core/data/ori_training_exp
 
 Model training is intentionally separate from normal web-service startup. **The recommended improvement path is continuation training from the saved Ori Small checkpoint**, not rebuilding it. The trainer keeps the existing weights and tokenizer, continues general English learning from a bounded set of additional public-domain book passages, then runs a longer Ori-specific phase with both older Ori examples and English replay. Core is untouched in a Small-only run. Each candidate is kept only when the existing held-out quality gate passes; otherwise the original checkpoint is copied forward unchanged.
 
-The incremental path is opt-in through `ORI_FINE_TUNE_REVISION`. A unique revision is processed once and recorded in Render's build cache, so leaving the variable set does not retrain on every code deployment. This training runs in the Render build pipeline, not inside the live API process. It therefore does not consume the running service's free instance hours, but it does consume build-pipeline minutes. Normal deployments do no training.
+The incremental path is opt-in through `ORI_FINE_TUNE_REVISION`. A unique revision is processed once and recorded in Render's build cache, so leaving the variable set does not retrain on every code deployment. This training runs in the Render build pipeline, not inside the live API process. It therefore does not consume the running service's free instance hours, but it does consume build-pipeline minutes. Set `ORI_FINE_TUNE_SMALL_ONLY=true` to leave Core untouched, or `ORI_FINE_TUNE_CORE_ONLY=true` to leave Small untouched. Those two selectors are mutually exclusive. Normal deployments do no training.
 
 The full from-scratch path is deliberately blocked unless both `ORI_TRAIN_MODELS=true` and `ORI_ALLOW_FULL_REBUILD=true` are set. Specialist workers are separate: their first bootstrap requires both `ORI_TRAIN_SPECIALISTS=true` and `ORI_ALLOW_SPECIALIST_BOOTSTRAP=true`. The bootstrap now targets **Ori Coder by default**; set `ORI_SPECIALIST_WORKER=all` only when intentionally training both Coder and the optional 3D worker. Neither path is enabled by default.
 
@@ -105,7 +105,10 @@ Runtime:
 - `ORI_LOAD_OBJECT_DETECTOR` — set to `true` to load EfficientDet-Lite0 into the runtime. Defaults to `false` on small instances; MobileNet image classification can still load.
 - `ORI_LOAD_SPECIALISTS` — set to `true` to load any trained Ori Coder/Ori 3D workers at runtime. Defaults to `false` to keep memory available for Core and Ori Small.
 - `ORI_FINE_TUNE_REVISION` — optional unique revision ID that runs one incremental Core/Ori Small fine-tune from the existing checkpoints. Each revision runs once; the completion marker is stored in the Render build cache.
-- `ORI_CORE_FINE_TUNE_EPOCHS` and `ORI_SMALL_FINE_TUNE_EPOCHS` — incremental epochs, limited to 1-2; default `1`.
+- `ORI_FINE_TUNE_SMALL_ONLY=true` — fine-tune Small and leave Core unchanged.
+- `ORI_FINE_TUNE_CORE_ONLY=true` — fine-tune Core and leave Small unchanged. Do not set both selectors.
+- `ORI_CORE_FINE_TUNE_EPOCHS` — Core continuation epochs, limited to 1-2; default `1`.
+- `ORI_SMALL_FINE_TUNE_EPOCHS` — Small continuation epochs, limited to 1-4; default `4`.
 - `ORI_FINE_TUNE_BATCH_SIZE` — incremental batch size, limited to 1-4; default `2`.
 - `ORI_TRAIN_MODELS` — legacy full-rebuild switch; blocked unless `ORI_ALLOW_FULL_REBUILD=true` is also set.
 - `ORI_TRAIN_SPECIALISTS` — first-time worker bootstrap switch; blocked unless `ORI_ALLOW_SPECIALIST_BOOTSTRAP=true` is also set.
@@ -172,7 +175,7 @@ The user-facing chat remains simply Ori. No worker selection UI is required.
 
 ## Model quality work
 
-- Ori Core incremental training now evaluates against both its original stratified validation split and a separate 30-prompt general-request set in `tensorflow_core/data/ori_core_eval_incremental.jsonl`; all six intent labels have five held-out examples each.
+- Ori Core incremental training evaluates against its original stratified validation split and a separate 60-prompt general-request set in `tensorflow_core/data/ori_core_eval_incremental.jsonl`; all six intent labels have ten held-out examples each. Its incremental training examples are balanced at 21 per intent.
 - Ori Small improvements use the existing checkpoint, preserve its tokenizer, replay selected earlier examples, and compare a candidate against the separate held-out evaluation set. A candidate is retained only when held-out loss improves.
 - The incremental Ori Small dataset now includes additional reliability, uncertainty, file-handling, and CAD-validation examples. Its held-out set includes separate checks for those behaviors.
 - Ori 3D training now uses a larger generated set of varied parametric examples: dimensioned solids, mounting plates, washers, tubes, brackets, trays, transforms, and triangular meshes.
