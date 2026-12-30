@@ -2,6 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
+from tensorflow_core.training_data_utils import normalize_prompt_key
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAINING_PATH = ROOT / "tensorflow_core/data/ori_small_greeting_training.jsonl"
@@ -21,13 +23,13 @@ def prompt_from_training_text(text: str) -> str:
     prefix, separator, _response = text.partition(" Ori:")
     if not separator or not prefix.startswith("User:"):
         raise AssertionError(f"Malformed Ori greeting training text: {text!r}")
-    return " ".join(prefix[len("User:"):].split()).casefold()
+    return normalize_prompt_key(prefix[len("User:"):])
 
 
 class OriGreetingDatasetTests(unittest.TestCase):
     def test_training_set_has_varied_conversation_examples(self):
         rows = read_jsonl(TRAINING_PATH)
-        self.assertGreaterEqual(len(rows), 20)
+        self.assertGreaterEqual(len(rows), 40)
         self.assertTrue(all(row.get("category") == "conversation" for row in rows))
         prompts = [prompt_from_training_text(row["text"]) for row in rows]
         self.assertEqual(len(prompts), len(set(prompts)))
@@ -46,7 +48,7 @@ class OriGreetingDatasetTests(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(greeting_eval), 5)
         self.assertEqual(len(greeting_eval), len({
-            " ".join(row["prompt"].split()).casefold()
+            normalize_prompt_key(row["prompt"])
             for row in greeting_eval
         }))
         target = next(
@@ -55,7 +57,7 @@ class OriGreetingDatasetTests(unittest.TestCase):
         )
         self.assertTrue(target["expected"].startswith("Good evening!"))
         self.assertNotIn(
-            " ".join(target["prompt"].split()).casefold(),
+            normalize_prompt_key(target["prompt"]),
             training_prompts,
         )
 
