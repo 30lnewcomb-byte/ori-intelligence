@@ -230,7 +230,8 @@ def generation_quality(
     usable_count = 0
     details: list[dict[str, Any]] = []
 
-    for row in evaluation_rows:
+    total_rows = len(evaluation_rows)
+    for index, row in enumerate(evaluation_rows, start=1):
         prompt = str(row["prompt"]).strip()
         expected = str(row["expected"]).strip()
         generated, finish_reason = model.generate(
@@ -264,6 +265,11 @@ def generation_quality(
             "usable": usable,
             "finish_reason": finish_reason,
         })
+        if index % 10 == 0 or index == total_rows:
+            print(
+                f"Held-out generation evaluation: {index}/{total_rows} prompts completed.",
+                flush=True,
+            )
 
     count = len(details)
     return {
