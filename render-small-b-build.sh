@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONUNBUFFERED=1
 
 cd "$(dirname "$0")"
 
@@ -133,13 +134,16 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
     cat tensorflow_core/data/ori_eval_expanded.jsonl > "$SMALL_B_EVALUATION_DATA"
     cat tensorflow_core/data/ori_small_b_mentor_eval.jsonl >> "$SMALL_B_EVALUATION_DATA"
 
+    echo "Small B mentor curriculum rows: $(wc -l < tensorflow_core/data/ori_small_b_mentor_training.jsonl); repeat factor: ${ORI_SMALL_B_MENTOR_REPEAT_FACTOR:-3}."
     echo "Starting isolated Ori Small B mentor-skill continuation from its own five-layer checkpoint..."
-    python tensorflow_core/fine_tune_small_b.py \
+    python -u tensorflow_core/fine_tune_small_b.py \
       --base-dir "$MODEL_DIR" \
       --output-dir "$CANDIDATE_DIR" \
       --training-data "$SMALL_TRAINING_DATA" \
       --replay-data tensorflow_core/data/ori_training_expanded.jsonl \
       --evaluation-data "$SMALL_B_EVALUATION_DATA" \
+      --mentor-training-data tensorflow_core/data/ori_small_b_mentor_training.jsonl \
+      --mentor-repeat-factor "${ORI_SMALL_B_MENTOR_REPEAT_FACTOR:-3}" \
       --epochs "${ORI_SMALL_B_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_SMALL_B_FINE_TUNE_BATCH_SIZE:-2}" \
       --learning-rate "${ORI_SMALL_B_FINE_TUNE_LEARNING_RATE:-2e-6}" \
