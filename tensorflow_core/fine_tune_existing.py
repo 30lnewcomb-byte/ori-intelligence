@@ -38,6 +38,7 @@ try:
         filter_small_prompt_sets,
         generation_quality_improved,
         balanced_replay_count,
+        oversample_mentor_texts,
         split_small_evaluation_rows,
         validate_small_learning_rate,
     )
@@ -46,6 +47,7 @@ except ImportError:
         filter_small_prompt_sets,
         generation_quality_improved,
         balanced_replay_count,
+        oversample_mentor_texts,
         split_small_evaluation_rows,
         validate_small_learning_rate,
     )
@@ -228,7 +230,8 @@ def generation_quality(
     usable_count = 0
     details: list[dict[str, Any]] = []
 
-    for row in evaluation_rows:
+    total_rows = len(evaluation_rows)
+    for index, row in enumerate(evaluation_rows, start=1):
         prompt = str(row["prompt"]).strip()
         expected = str(row["expected"]).strip()
         generated, finish_reason = model.generate(
@@ -262,6 +265,11 @@ def generation_quality(
             "usable": usable,
             "finish_reason": finish_reason,
         })
+        if index % 10 == 0 or index == total_rows:
+            print(
+                f"Held-out generation evaluation: {index}/{total_rows} prompts completed.",
+                flush=True,
+            )
 
     count = len(details)
     return {
@@ -286,6 +294,8 @@ def train_small(
     seed: int,
     learning_rate: float,
     require_mentor_improvement: bool = False,
+    mentor_training_data: Path | None = None,
+    mentor_repeat_factor: int = 1,
 ) -> dict[str, Any]:
     required = [
         base_dir / "config.json",
@@ -317,6 +327,31 @@ def train_small(
         raw_old_texts,
         eval_rows,
     )
+    mentor_texts: list[str] = []
+    mentor_filtering_stats = {
+        "new_examples_removed_for_eval_overlap": 0,
+        "new_examples_removed_for_duplicate_prompt": 0,
+        "replay_examples_removed_for_eval_overlap": 0,
+        "replay_examples_removed_for_duplicate_prompt": 0,
+    }
+    if mentor_training_data is not None:
+        raw_mentor_texts = load_small_texts(mentor_training_data)
+        mentor_texts, _, mentor_filtering_stats = filter_small_prompt_sets(
+            raw_mentor_texts,
+            [],
+            eval_rows,
+        )
+        accepted_new_texts = set(new_texts)
+        mentor_texts = [
+            text for text in mentor_texts if text in accepted_new_texts
+        ]
+        if not mentor_texts:
+            raise ValueError(
+                "No Small B mentor examples remain after held-out and training-set filtering."
+            )
+    applied_mentor_repeat_factor = (
+        mentor_repeat_factor if mentor_training_data is not None else 1
+    )
     if not new_texts:
         raise ValueError(
             "No Ori Small training examples remain after removing held-out "
@@ -333,7 +368,12 @@ def train_small(
 
     replay_count = balanced_replay_count(len(new_texts), len(old_texts))
     replay = random.Random(seed).sample(old_texts, replay_count)
-    ori_x, ori_y = make_lm_arrays(new_texts + replay, tokenizer, context)
+    training_texts, mentor_examples_repeated = oversample_mentor_texts(
+        new_texts + replay,
+        mentor_texts,
+        repeat_factor=applied_mentor_repeat_factor,
+    )
+    ori_x, ori_y = make_lm_arrays(training_texts, tokenizer, context)
 
     eval_texts: list[str] = []
     for row in language_eval_rows:
@@ -491,6 +531,10 @@ def train_small(
         "replay_examples_before_leakage_filter": len(raw_old_texts),
         "replay_examples": replay_count,
         "replay_to_new_ratio": replay_count / max(len(new_texts), 1),
+        "mentor_training_examples": len(mentor_texts),
+        "mentor_training_repeat_factor": applied_mentor_repeat_factor,
+        "mentor_training_extra_repeats": mentor_examples_repeated,
+        "mentor_training_filtering": mentor_filtering_stats,
         "ori_supervised_sequences": int(len(ori_x)),
         "english_replay_sequences": int(english_replay_count),
         "english_replay_to_ori_sequence_ratio": english_replay_count / max(len(ori_x), 1),

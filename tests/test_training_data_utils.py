@@ -4,6 +4,7 @@ from tensorflow_core.training_data_utils import (
     balanced_replay_count,
     filter_small_prompt_sets,
     normalize_prompt_key,
+    oversample_mentor_texts,
     validate_small_learning_rate,
 )
 
@@ -55,6 +56,37 @@ class SmallPromptLeakageTests(unittest.TestCase):
     def test_normalizes_unicode_and_apostrophe_variants(self):
         self.assertEqual(normalize_prompt_key("  HEY, Ori!  "), "hey ori")
         self.assertEqual(normalize_prompt_key("What’s   up?"), "whats up")
+
+
+class MentorOversamplingTests(unittest.TestCase):
+    def test_repeats_only_unique_mentor_rows_already_in_clean_training_data(self):
+        general = "User: General Ori Ori: Answer."
+        mentor_a = "User: Review A Ori: Verdict and teaching target."
+        mentor_b = "User: Review B Ori: Another teaching target."
+        expanded, extra_count = oversample_mentor_texts(
+            [general, mentor_a, mentor_b],
+            [mentor_a, mentor_a, mentor_b, "User: Not accepted Ori: Ignore."],
+            repeat_factor=3,
+        )
+        self.assertEqual(
+            expanded,
+            [general, mentor_a, mentor_b, mentor_a, mentor_b, mentor_a, mentor_b],
+        )
+        self.assertEqual(extra_count, 4)
+
+    def test_factor_one_preserves_the_original_training_set(self):
+        original = ["User: One Ori: First.", "User: Two Ori: Second."]
+        expanded, extra_count = oversample_mentor_texts(
+            original, [original[0]], repeat_factor=1
+        )
+        self.assertEqual(expanded, original)
+        self.assertEqual(extra_count, 0)
+
+    def test_rejects_invalid_repeat_factors(self):
+        for value in (0, 6, True, 1.5):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    oversample_mentor_texts([], [], repeat_factor=value)
 
 
 class SmallLearningRateTests(unittest.TestCase):
