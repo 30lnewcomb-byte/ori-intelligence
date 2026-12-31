@@ -13,10 +13,10 @@ serves as Small A's internal training mentor.
   and greeting-quality gates.
 
 ### Small B — training mentor
-- Receives a dedicated mentor-skill curriculum (24 curated training examples
-  in the first pass) covering answer review, error identification, uncertainty,
-  instruction-following, and teaching targets.
-- Is evaluated on a separate eight-case mentor benchmark that Small A does not use.
+- Receives a dedicated mentor-skill curriculum (63 curated training examples
+  in this expanded pass) covering answer review, error identification,
+  uncertainty, instruction-following, debugging, and teaching targets.
+- Is evaluated on a separate 16-case mentor benchmark that Small A does not use.
 - Uses up to four continuation epochs per approved training revision, subject
   to B's own general, greeting, and mentor-specific quality gates.
 - Reviews a small, bounded number of weak Small A candidate answers.
