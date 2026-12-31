@@ -34,6 +34,11 @@ except ImportError:
     from tensorflow_core.mentor_review import review_candidate_outputs
 
 try:
+    from chat_protocol import response_looks_usable
+except ImportError:
+    from tensorflow_core.chat_protocol import response_looks_usable
+
+try:
     from training_data_utils import (
         filter_small_prompt_sets,
         generation_quality_improved,
@@ -250,11 +255,9 @@ def generation_quality(
         recall = overlap / max(len(expected_words), 1)
         f1 = (2 * precision * recall / (precision + recall)) if precision + recall else 0.0
 
-        alpha_ratio = (
-            sum(character.isalpha() for character in generated) / max(len(generated), 1)
-        )
-        unique_ratio = len(set(output_words)) / max(len(output_words), 1)
-        usable = len(output_words) >= 3 and alpha_ratio >= 0.55 and unique_ratio >= 0.4
+        # Match production chat's response filter so the held-out gate does
+        # not count text as usable when the live API would reject it.
+        usable = response_looks_usable(generated)
         usable_count += int(usable)
         scores.append(f1)
         details.append({
