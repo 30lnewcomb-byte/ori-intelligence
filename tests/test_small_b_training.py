@@ -155,5 +155,12 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertTrue(all(row.get("evaluation_group") == "mentor" for row in evaluation))
 
 
+    def test_small_b_generation_evaluation_uses_the_production_response_filter(self):
+        source = Path("tensorflow_core/fine_tune_existing.py").read_text(encoding="utf-8")
+        self.assertIn("response_looks_usable", source)
+        self.assertIn("usable = response_looks_usable(generated)", source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
