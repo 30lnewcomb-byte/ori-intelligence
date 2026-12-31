@@ -16,6 +16,9 @@ serves as Small A's internal training mentor.
 - Receives a dedicated mentor-skill curriculum (63 curated training examples
   in this expanded pass) covering answer review, error identification,
   uncertainty, instruction-following, debugging, and teaching targets.
+- Each clean mentor example receives three training exposures per B revision
+  by default, while general examples and replay remain in the mix. Held-out
+  mentor evaluation prompts are still filtered out before any repetition.
 - Is evaluated on a separate 16-case mentor benchmark that Small A does not use.
 - Uses up to four continuation epochs per approved training revision, subject
   to B's own general, greeting, and mentor-specific quality gates.
