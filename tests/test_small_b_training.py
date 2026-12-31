@@ -146,13 +146,20 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         evaluation = [json.loads(line) for line in mentor_eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]
         training_prompts = {row["input"].casefold().strip() for row in training}
         evaluation_prompts = {row["prompt"].casefold().strip() for row in evaluation}
-        self.assertGreaterEqual(len(training), 60)
-        self.assertGreaterEqual(len(evaluation), 16)
+        self.assertGreaterEqual(len(training), 120)
+        self.assertGreaterEqual(len(evaluation), 32)
         self.assertEqual(len(training), len(training_prompts))
         self.assertEqual(len(evaluation), len(evaluation_prompts))
         self.assertFalse(training_prompts.intersection(evaluation_prompts))
         self.assertTrue(all(row.get("category") == "mentor_review" for row in training))
         self.assertTrue(all(row.get("evaluation_group") == "mentor" for row in evaluation))
+
+
+    def test_small_b_generation_evaluation_uses_the_production_response_filter(self):
+        source = Path("tensorflow_core/fine_tune_existing.py").read_text(encoding="utf-8")
+        self.assertIn("response_looks_usable", source)
+        self.assertIn("usable = response_looks_usable(generated)", source)
+
 
 
 if __name__ == "__main__":
