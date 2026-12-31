@@ -146,3 +146,27 @@ def balanced_replay_count(new_count: int, available_replay_count: int) -> int:
     if new_count < 0 or available_replay_count < 0:
         raise ValueError("example counts cannot be negative")
     return min(new_count, available_replay_count)
+
+
+
+def oversample_mentor_texts(
+    training_texts: list[str],
+    mentor_texts: list[str],
+    repeat_factor: int = 1,
+) -> tuple[list[str], int]:
+    """Repeat only validated mentor rows already present in the clean training set.
+
+    A factor of 3 means each mentor row appears once in the original set plus
+    two extra times. Unmatched rows and duplicate mentor rows are ignored.
+    """
+    if (
+        isinstance(repeat_factor, bool)
+        or not isinstance(repeat_factor, int)
+        or not 1 <= repeat_factor <= 5
+    ):
+        raise ValueError("Mentor repeat factor must be an integer from 1 through 5.")
+
+    available = set(training_texts)
+    selected = list(dict.fromkeys(text for text in mentor_texts if text in available))
+    extra = selected * (repeat_factor - 1)
+    return list(training_texts) + extra, len(extra)
