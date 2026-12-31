@@ -6,7 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tensorflow_core.fine_tune_small_b import validate_base_checkpoint
+from tensorflow_core.fine_tune_small_b import (
+    validate_base_checkpoint,
+    validate_english_continuation,
+)
 
 
 class SmallBCheckpointValidationTests(unittest.TestCase):
@@ -56,6 +59,25 @@ class SmallBCheckpointValidationTests(unittest.TestCase):
                 validate_base_checkpoint(checkpoint)
 
 
+class SmallBEnglishRetentionTests(unittest.TestCase):
+    def test_accepts_disabled_english_continuation(self):
+        validate_english_continuation(0, 500_000)
+
+    def test_accepts_one_or_two_bounded_english_epochs(self):
+        validate_english_continuation(1, 500_000)
+        validate_english_continuation(2, 100_000)
+
+    def test_rejects_too_many_english_epochs(self):
+        with self.assertRaisesRegex(ValueError, "0-2 epochs"):
+            validate_english_continuation(3, 500_000)
+
+    def test_rejects_unbounded_or_too_small_corpus_sizes(self):
+        for count in (49_999, 500_001):
+            with self.subTest(max_chars=count):
+                with self.assertRaisesRegex(ValueError, "50,000 and 500,000"):
+                    validate_english_continuation(1, count)
+
+
 class SmallBTrainingIsolationTests(unittest.TestCase):
     def test_tensorflow_trainer_import_is_lazy(self):
         source = Path("tensorflow_core/fine_tune_small_b.py").read_text(encoding="utf-8")
@@ -79,6 +101,8 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
         self.assertIn("ori_small_b_mentor_eval.jsonl", build)
         self.assertIn("--mentor-training-data tensorflow_core/data/ori_small_b_mentor_training.jsonl", build)
         self.assertIn("--mentor-repeat-factor", build)
+        self.assertIn("--english-epochs", build)
+        self.assertIn("--english-max-chars", build)
         self.assertIn("export PYTHONUNBUFFERED=1", build)
         self.assertIn('SMALL_B_EVALUATION_DATA="$TRAIN_ROOT/ori-small-b-evaluation.jsonl"', build)
         self.assertIn('CACHE_DIR="${CACHE_ROOT}/ori-small-b-v1"', build)
@@ -102,7 +126,9 @@ class SmallBTrainingIsolationTests(unittest.TestCase):
     def test_small_b_trainer_marks_small_a_as_untouched(self):
         source = Path("tensorflow_core/fine_tune_small_b.py").read_text(encoding="utf-8")
         self.assertIn('"small_a_checkpoint_modified": False', source)
-        self.assertIn("english_epochs=0", source)
+        self.assertIn("english_epochs=args.english_epochs", source)
+        self.assertIn("english_max_chars=args.english_max_chars", source)
+        self.assertIn("validate_english_continuation(args.english_epochs, args.english_max_chars)", source)
         self.assertIn("validate_base_checkpoint(base_dir)", source)
         self.assertIn("require_mentor_improvement=True", source)
 

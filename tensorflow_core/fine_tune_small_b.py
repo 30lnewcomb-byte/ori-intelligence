@@ -36,6 +36,14 @@ def validate_base_checkpoint(base_dir: Path) -> dict[str, Any]:
     return config
 
 
+def validate_english_continuation(epochs: int, max_chars: int) -> None:
+    """Bound optional English-language retention before Ori-specific training."""
+    if not 0 <= epochs <= 2:
+        raise ValueError("Small B English continuation is limited to 0-2 epochs.")
+    if not 50_000 <= max_chars <= 500_000:
+        raise ValueError("Small B English corpus size must be between 50,000 and 500,000 characters.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Continue Ori Small B from its own checkpoint with held-out quality gates."
@@ -48,6 +56,8 @@ def main() -> None:
     parser.add_argument("--mentor-training-data", required=True)
     parser.add_argument("--mentor-repeat-factor", type=int, default=3)
     parser.add_argument("--epochs", type=int, default=1)
+    parser.add_argument("--english-epochs", type=int, default=0)
+    parser.add_argument("--english-max-chars", type=int, default=500_000)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=2e-6)
     parser.add_argument("--seed", type=int, default=43)
@@ -60,6 +70,7 @@ def main() -> None:
         raise ValueError("Small B batch size must be between 1 and 4.")
     if not 1 <= args.mentor_repeat_factor <= 5:
         raise ValueError("Small B mentor repeat factor must be between 1 and 5.")
+    validate_english_continuation(args.english_epochs, args.english_max_chars)
     if Path(args.output_dir).resolve() == Path(args.base_dir).resolve():
         raise ValueError("Small B candidate output must be separate from its accepted checkpoint.")
 
@@ -82,8 +93,8 @@ def main() -> None:
         Path(args.replay_data),
         Path(args.evaluation_data),
         epochs=args.epochs,
-        english_epochs=0,
-        english_max_chars=0,
+        english_epochs=args.english_epochs,
+        english_max_chars=args.english_max_chars,
         batch_size=args.batch_size,
         seed=args.seed,
         learning_rate=args.learning_rate,
@@ -97,8 +108,8 @@ def main() -> None:
         "architecture_layers": config["num_layers"],
         "started_from_own_checkpoint": True,
         "small_a_checkpoint_modified": False,
-        "english_corpus_continuation": False,
-        "training_strategy": "ori-only-supervised-continuation-with-replay-and-mentor-skill-curriculum",
+        "english_corpus_continuation": bool(result.get("english_continuation_enabled", False)),
+        "training_strategy": "optional-english-retention-plus-ori-supervised-continuation-with-replay-and-mentor-skill-curriculum",
         "candidate": result,
         "accepted": bool(result.get("accepted", False)),
     }

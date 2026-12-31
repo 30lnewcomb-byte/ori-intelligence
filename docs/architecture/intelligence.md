@@ -22,6 +22,11 @@ serves as Small A's internal training mentor.
 - Is evaluated on a separate 16-case mentor benchmark that Small A does not use.
 - Uses up to four continuation epochs per approved training revision, subject
   to B's own general, greeting, and mentor-specific quality gates.
+- Can optionally continue on a bounded public-domain English corpus for 1-2
+  epochs before Ori-specific training. This is explicitly opt-in; when enabled,
+  English windows are also replayed during Ori-specific learning to help preserve
+  general language behavior. The same independent quality gates still decide
+  whether the candidate is promoted.
 - Reviews a small, bounded number of weak Small A candidate answers.
 - Compares each answer with the held-out reference and reports a verdict,
   concrete issue, and one suggested teaching target.
