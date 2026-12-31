@@ -135,6 +135,7 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
     cat tensorflow_core/data/ori_small_b_mentor_eval.jsonl >> "$SMALL_B_EVALUATION_DATA"
 
     echo "Small B mentor curriculum rows: $(wc -l < tensorflow_core/data/ori_small_b_mentor_training.jsonl); repeat factor: ${ORI_SMALL_B_MENTOR_REPEAT_FACTOR:-3}."
+    echo "Small B English continuation: ${ORI_SMALL_B_ENGLISH_EPOCHS:-0} epochs; corpus cap: ${ORI_SMALL_B_ENGLISH_MAX_CHARS:-500000} characters."
     echo "Starting isolated Ori Small B mentor-skill continuation from its own five-layer checkpoint..."
     python -u tensorflow_core/fine_tune_small_b.py \
       --base-dir "$MODEL_DIR" \
@@ -144,6 +145,8 @@ if [[ -n "$FINE_TUNE_REVISION" ]]; then
       --evaluation-data "$SMALL_B_EVALUATION_DATA" \
       --mentor-training-data tensorflow_core/data/ori_small_b_mentor_training.jsonl \
       --mentor-repeat-factor "${ORI_SMALL_B_MENTOR_REPEAT_FACTOR:-3}" \
+      --english-epochs "${ORI_SMALL_B_ENGLISH_EPOCHS:-0}" \
+      --english-max-chars "${ORI_SMALL_B_ENGLISH_MAX_CHARS:-500000}" \
       --epochs "${ORI_SMALL_B_FINE_TUNE_EPOCHS:-1}" \
       --batch-size "${ORI_SMALL_B_FINE_TUNE_BATCH_SIZE:-2}" \
       --learning-rate "${ORI_SMALL_B_FINE_TUNE_LEARNING_RATE:-2e-6}" \
