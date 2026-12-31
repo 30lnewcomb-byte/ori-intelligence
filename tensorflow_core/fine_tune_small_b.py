@@ -45,6 +45,8 @@ def main() -> None:
     parser.add_argument("--training-data", required=True)
     parser.add_argument("--replay-data", required=True)
     parser.add_argument("--evaluation-data", required=True)
+    parser.add_argument("--mentor-training-data", required=True)
+    parser.add_argument("--mentor-repeat-factor", type=int, default=3)
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=2e-6)
@@ -56,6 +58,8 @@ def main() -> None:
         raise ValueError("Small B continuation is limited to 1-4 epochs.")
     if not 1 <= args.batch_size <= 4:
         raise ValueError("Small B batch size must be between 1 and 4.")
+    if not 1 <= args.mentor_repeat_factor <= 5:
+        raise ValueError("Small B mentor repeat factor must be between 1 and 5.")
     if Path(args.output_dir).resolve() == Path(args.base_dir).resolve():
         raise ValueError("Small B candidate output must be separate from its accepted checkpoint.")
 
@@ -84,6 +88,8 @@ def main() -> None:
         seed=args.seed,
         learning_rate=args.learning_rate,
         require_mentor_improvement=True,
+        mentor_training_data=Path(args.mentor_training_data),
+        mentor_repeat_factor=args.mentor_repeat_factor,
     )
 
     report = {
